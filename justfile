@@ -1,0 +1,34 @@
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+
+cli_dir := "apps/cli"
+
+default:
+    @just --list
+
+sync:
+    uv --directory {{cli_dir}} sync
+
+cli *args:
+    uv --directory {{cli_dir}} run ngkos {{args}}
+
+tui:
+    uv --directory {{cli_dir}} run ngkos tui
+
+test:
+    uv --directory {{cli_dir}} run pytest
+
+lint:
+    uv --directory {{cli_dir}} run ruff check .
+    uv --directory {{cli_dir}} run ruff format --check .
+    uv --directory {{cli_dir}} run pyright
+
+fmt:
+    uv --directory {{cli_dir}} run ruff format .
+    uv --directory {{cli_dir}} run ruff check --fix .
+
+build-cli:
+    uv --directory {{cli_dir}} run python tools/build.py
+
+clean:
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue {{cli_dir}}/dist, {{cli_dir}}/build, {{cli_dir}}/*.build, {{cli_dir}}/*.dist
+    Get-ChildItem {{cli_dir}} -Recurse -Directory -Include __pycache__, .pytest_cache, .ruff_cache | Remove-Item -Recurse -Force

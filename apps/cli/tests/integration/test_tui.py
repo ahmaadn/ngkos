@@ -1,0 +1,206 @@
+"""Automated Textual TUI integration tests."""
+
+from __future__ import annotations
+
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from textual.widgets import DataTable, Input
+
+from ngkos_cli.services.transactions import ServiceNgkos
+from ngkos_cli.storage.sqlite import SqliteRepository
+from ngkos_cli.tui.app import NgkosApp
+from ngkos_cli.tui.screens import (
+    AccountsScreen,
+    BillsScreen,
+    BudgetsScreen,
+    CategoriesScreen,
+    ConfirmModal,
+    ExportScreen,
+    MenuScreen,
+    PlanBuyScreen,
+    PlanDetailScreen,
+    PlanFormScreen,
+    PlanGroupFormScreen,
+    PlanGroupsScreen,
+    PlanLinkFormScreen,
+    PlansScreen,
+    SettingsScreen,
+    SummaryScreen,
+    TransactionFormScreen,
+    TransactionsScreen,
+)
+
+
+class TuiIntegrationTests(unittest.IsolatedAsyncioTestCase):
+    """Verify all minimalist TUI screens and primary interactive flows."""
+
+    async def test_navigation_and_crud_flows(self) -> None:
+        repo = SqliteRepository(":memory:")
+        service = ServiceNgkos(repo, time=lambda: date(2026, 11, 26))
+        app = NgkosApp(service)
+
+        try:
+            async with app.run_test(size=(110, 32)) as pilot:
+                self.assertIsInstance(app.screen, MenuScreen)
+
+                # Open expense form via shortcut 'a', fill fields, and submit via Enter on #tx-date
+                await pilot.press("a")
+                self.assertIsInstance(app.screen, TransactionFormScreen)
+                app.screen.query_one("#amount", Input).value = "25rb"
+                app.screen.query_one("#note", Input).value = "Makan malam"
+                app.screen.query_one("#tx-date", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+
+                self.assertIsInstance(app.screen, MenuScreen)
+                self.assertEqual(service.get_total_balance(), -25_000)
+
+                # Summary screen
+                await pilot.press("r")
+                self.assertIsInstance(app.screen, SummaryScreen)
+                await pilot.press("escape")
+                self.assertIsInstance(app.screen, MenuScreen)
+
+                # Transactions screen + delete via ConfirmModal
+                await pilot.press("t")
+                self.assertIsInstance(app.screen, TransactionsScreen)
+                table = app.screen.query_one(DataTable)
+                self.assertEqual(table.row_count, 1)
+
+                await pilot.press("d")
+                self.assertIsInstance(app.screen, ConfirmModal)
+                await pilot.press("y")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionsScreen)
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 0)
+                await pilot.press("escape")
+                self.assertIsInstance(app.screen, MenuScreen)
+
+                # Budgets, Bills, Accounts, Categories screens
+                for key, expected_cls in (
+                    ("b", BudgetsScreen),
+                    ("g", BillsScreen),
+                    ("k", AccountsScreen),
+                    ("c", CategoriesScreen),
+                ):
+                    await pilot.press(key)
+                    self.assertIsInstance(app.screen, expected_cls)
+                    await pilot.press("escape")
+                    self.assertIsInstance(app.screen, MenuScreen)
+
+                # Export screen
+                with tempfile.TemporaryDirectory() as tmp:
+                    out_csv = Path(tmp) / "tui-export.csv"
+                    await pilot.press("x")
+                    self.assertIsInstance(app.screen, ExportScreen)
+                    path_input = app.screen.query_one("#path", Input)
+                    path_input.value = str(out_csv)
+                    path_input.focus()
+                    await pilot.press("enter")
+                    await pilot.pause()
+                    self.assertTrue(out_csv.is_file())
+                    await pilot.press("escape")
+                    self.assertIsInstance(app.screen, MenuScreen)
+
+                # Plans flow: create group -> create plan -> view detail & add link -> buy plan
+                await pilot.press("p")
+                self.assertIsInstance(app.screen, PlansScreen)
+
+                # Open PlanGroupsScreen with 'G' and add a new group
+                await pilot.press("G")
+                self.assertIsInstance(app.screen, PlanGroupsScreen)
+                await pilot.press("a")
+                self.assertIsInstance(app.screen, PlanGroupFormScreen)
+                app.screen.query_one("#name", Input).value = "Kamar Baru"
+                app.screen.query_one("#sort-order", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, PlanGroupsScreen)
+                await pilot.press("escape")
+                self.assertIsInstance(app.screen, PlansScreen)
+
+                # Add plan via 'a'
+                await pilot.press("a")
+                self.assertIsInstance(app.screen, PlanFormScreen)
+                app.screen.query_one("#name", Input).value = "Meja Lipat"
+                app.screen.query_one("#min-budget", Input).value = "150rb"
+                app.screen.query_one("#max-budget", Input).value = "250rb"
+                app.screen.query_one("#initial-url", Input).value = "https://tokopedia.com/meja"
+                app.screen.query_one("#note", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, PlansScreen)
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 1)
+
+                # Open PlanDetailScreen via 'l' and add second link
+                await pilot.press("l")
+                self.assertIsInstance(app.screen, PlanDetailScreen)
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 1)
+
+                await pilot.press("a")
+                self.assertIsInstance(app.screen, PlanLinkFormScreen)
+                app.screen.query_one("#link-title", Input).value = "Shopee"
+                app.screen.query_one("#url", Input).value = "https://shopee.co.id/meja"
+                app.screen.query_one("#listed-price", Input).value = "210rb"
+                app.screen.query_one("#listed-price", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, PlanDetailScreen)
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 2)
+
+                # Mark bought via 'b'
+                await pilot.press("b")
+                self.assertIsInstance(app.screen, PlanBuyScreen)
+                app.screen.query_one("#actual-price", Input).value = "205rb"
+                app.screen.query_one("#note", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, PlanDetailScreen)
+                bought_plans = service.list_plans(status="bought")
+                self.assertEqual(len(bought_plans), 1)
+                self.assertEqual(bought_plans[0].actual_price, 205_000)
+
+                await pilot.press("escape")
+                self.assertIsInstance(app.screen, PlansScreen)
+                await pilot.press("escape")
+                self.assertIsInstance(app.screen, MenuScreen)
+
+                # Settings screen + reset all data with ConfirmModal
+                service.record_transaction(
+                    "income", "100rb", "Sisa", "2026-11-26", category="gaji"
+                )
+                self.assertNotEqual(service.get_total_balance(), 0)
+
+                await pilot.press("s")
+                self.assertIsInstance(app.screen, SettingsScreen)
+
+                # Cancel reset in ConfirmModal
+                await pilot.press("r")
+                self.assertIsInstance(app.screen, ConfirmModal)
+                await pilot.press("escape")
+                self.assertIsInstance(app.screen, SettingsScreen)
+                self.assertNotEqual(service.get_total_balance(), 0)
+
+                # Confirm reset in ConfirmModal
+                await pilot.press("r")
+                self.assertIsInstance(app.screen, ConfirmModal)
+                await pilot.press("y")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, SettingsScreen)
+                self.assertEqual(service.get_total_balance(), 0)
+                self.assertEqual(service.list_transactions(), [])
+                self.assertEqual(service.list_accounts(include_inactive=True), [])
+                self.assertEqual(service.list_categories(include_inactive=True), [])
+                self.assertEqual(service.list_plan_groups(include_archived=True), [])
+
+                await pilot.press("escape")
+                self.assertIsInstance(app.screen, MenuScreen)
+        finally:
+            service.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

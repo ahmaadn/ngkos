@@ -1,0 +1,130 @@
+"""Main Textual TUI application controller for ngkos."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+
+from textual.app import App
+
+from ngkos_cli import config
+from ngkos_cli.config import TransactionType
+from ngkos_cli.domain.models import Transaction
+from ngkos_cli.services.transactions import ServiceNgkos
+from ngkos_cli.tui import themes
+from ngkos_cli.tui.screens import (
+    AccountsScreen,
+    BillsScreen,
+    BudgetsScreen,
+    CategoriesScreen,
+    ExportScreen,
+    MenuScreen,
+    PlansScreen,
+    SettingsScreen,
+    SummaryScreen,
+    TransactionFormScreen,
+    TransactionsScreen,
+)
+from ngkos_cli.utils.dates import start_of_month
+from ngkos_cli.utils.formatting import format_rupiah
+
+
+class NgkosApp(App[None]):
+    """Minimalist screen-based TUI application for ngkos."""
+
+    TITLE = config.TUI_TITLE
+    ENABLE_COMMAND_PALETTE = False
+    CSS = themes.CSS
+
+    def __init__(self, service: ServiceNgkos) -> None:
+        super().__init__()
+        self._service = service
+        self.active_month = start_of_month(self._service.today())
+        self.register_theme(themes.DEFAULT_THEME)
+        self.theme = themes.DEFAULT_THEME.name
+
+    @property
+    def service(self) -> ServiceNgkos:
+        """Return the underlying `ServiceNgkos` instance."""
+        return self._service
+
+    def on_mount(self) -> None:
+        """Push the minimalist vertical main menu on startup."""
+        self.push_screen(MenuScreen())
+
+    def open_transaction_form(
+        self,
+        tx_type: TransactionType,
+        *,
+        initial: Transaction | None = None,
+        on_saved: Callable[[], None] | None = None,
+    ) -> None:
+        """Open the transaction form screen and refresh caller state on save."""
+
+        def handle_result(saved: Transaction | None) -> None:
+            if saved is None:
+                return
+            self.active_month = start_of_month(saved.transaction_date)
+            if on_saved is not None:
+                on_saved()
+            if initial is None:
+                label = saved.category_name or "Transfer"
+                self.notify(f"Tersimpan: {label} {format_rupiah(saved.amount)}")
+            else:
+                self.notify("Transaksi diperbarui.")
+
+            if saved.type == "expense" and saved.category_id is not None:
+                budget_status = self._service.get_budget_alert(
+                    saved.category_id, saved.transaction_date
+                )
+                if budget_status is not None:
+                    if budget_status.usage_percent >= 100.0:
+                        self.notify(
+                            f"Anggaran {budget_status.category_name} terlampaui ({budget_status.usage_percent:.1f}%)",
+                            severity="error",
+                        )
+                    elif budget_status.usage_percent >= config.BUDGET_WARNING_PERCENT:
+                        self.notify(
+                            f"Anggaran {budget_status.category_name} terpakai {budget_status.usage_percent:.1f}%",
+                            severity="warning",
+                        )
+
+        self.push_screen(
+            TransactionFormScreen(self._service, tx_type, initial),
+            handle_result,
+        )
+
+    def open_summary(self) -> None:
+        """Open the monthly summary and account balance screen."""
+        self.push_screen(SummaryScreen())
+
+    def open_transactions(self) -> None:
+        """Open the transaction history browser screen."""
+        self.push_screen(TransactionsScreen())
+
+    def open_budgets(self) -> None:
+        """Open the monthly budget management screen."""
+        self.push_screen(BudgetsScreen())
+
+    def open_bills(self) -> None:
+        """Open the recurring bills management screen."""
+        self.push_screen(BillsScreen())
+
+    def open_plans(self) -> None:
+        """Open the grouped future purchase plans screen."""
+        self.push_screen(PlansScreen())
+
+    def open_accounts(self) -> None:
+        """Open the account management screen."""
+        self.push_screen(AccountsScreen())
+
+    def open_categories(self) -> None:
+        """Open the category management screen."""
+        self.push_screen(CategoriesScreen())
+
+    def open_export(self) -> None:
+        """Open the data export screen."""
+        self.push_screen(ExportScreen())
+
+    def open_settings(self) -> None:
+        """Open the application settings screen."""
+        self.push_screen(SettingsScreen())

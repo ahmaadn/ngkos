@@ -1,0 +1,6 @@
+.env
+*.db
+*.bak
+.pytest_cache/
+.ruff_cache/
+compilation-report.xml
