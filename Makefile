@@ -1,7 +1,8 @@
 CLI := uv --directory apps/cli
+WEB := npm --prefix apps/web
 
 .DEFAULT_GOAL := help
-.PHONY: help sync cli tui seed-demo tui-demo test lint fmt hooks-install hooks build-cli clean
+.PHONY: help sync cli tui seed-demo tui-demo test lint fmt hooks-install hooks build-cli web web-preview build-web clean
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -9,6 +10,7 @@ help:
 
 sync:
 	$(CLI) sync
+	$(WEB) install
 
 cli:
 	$(CLI) run ngkos $(ARGS)
@@ -29,10 +31,14 @@ lint:
 	$(CLI) run ruff check .
 	$(CLI) run ruff format --check .
 	$(CLI) run pyright
+	$(WEB) run lint
+	$(WEB) run format:check
 
 fmt:
 	$(CLI) run ruff format .
 	$(CLI) run ruff check --fix .
+	$(WEB) run format
+	$(WEB) run lint:fix
 
 hooks-install:
 	$(CLI) run pre-commit install
@@ -43,6 +49,15 @@ hooks:
 build-cli:
 	$(CLI) run python tools/build.py $(ARGS)
 
+web:
+	$(WEB) run dev
+
+web-preview:
+	$(WEB) run preview
+
+build-web:
+	$(WEB) run build
+
 clean:
-	rm -rf apps/cli/dist apps/cli/build apps/cli/*.build apps/cli/*.dist
+	rm -rf apps/cli/dist apps/cli/build apps/cli/*.build apps/cli/*.dist apps/web/dist
 	find apps/cli -type d \( -name __pycache__ -o -name .pytest_cache -o -name .ruff_cache \) -prune -exec rm -rf {} +
