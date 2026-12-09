@@ -1,31 +1,30 @@
 #!/usr/bin/env python3
-"""Build ngkos menjadi executable dengan Nuitka.
+"""Build ngkos into an executable with Nuitka.
 
-Letak file: <root-project>/tools/build.py  (sejajar dengan pyproject.toml)
+Location: <project-root>/tools/build.py (alongside pyproject.toml)
 
-Persiapan sekali saja:
-    uv add --dev "nuitka[onefile]"        # extra onefile = kompresi zstandard, hasil lebih kecil
-    uv add --dev patchelf                 # khusus Linux (alternatif: sudo apt install patchelf)
+One-time setup:
+    uv add --dev "nuitka[onefile]"        # onefile extra = zstd compression, smaller binary
+    uv add --dev patchelf                 # Linux only (or: sudo apt install patchelf)
 
-Pemakaian (dari root project):
-    uv run tools/build.py                 # satu file executable -> dist/ngkos
-    uv run tools/build.py --install       # build, lalu salin ke folder PATH
-    uv run tools/build.py --standalone    # folder mandiri (start lebih cepat)
-    uv run tools/build.py --fast          # tanpa LTO: build lebih cepat, hasil sedikit lebih besar
-    uv run tools/build.py --clean         # hapus dist/ dulu sebelum build
-    uv run tools/build.py --compiler msvc   # Windows: paksa Visual Studio Build Tools
-    uv run tools/build.py --compiler mingw  # Windows: paksa winlibs-gcc (diunduh Nuitka)
-    uv run tools/build.py --dry-run       # hanya tampilkan perintah Nuitka
+Usage (from project root):
+    uv run tools/build.py                 # single executable -> dist/ngkos
+    uv run tools/build.py --install       # build and copy to a PATH directory
+    uv run tools/build.py --standalone    # standalone folder (faster startup)
+    uv run tools/build.py --fast          # skip LTO for faster builds, slightly larger output
+    uv run tools/build.py --clean         # remove dist/ before building
+    uv run tools/build.py --compiler msvc   # Windows: force Visual Studio Build Tools
+    uv run tools/build.py --compiler mingw  # Windows: force winlibs-gcc (downloaded by Nuitka)
+    uv run tools/build.py --dry-run       # print the Nuitka command without running it
 
-Prasyarat compiler C:
-    Windows : Visual Studio Build Tools (C++), atau biarkan Nuitka mengunduh MinGW
+C compiler prerequisites:
+    Windows : Visual Studio Build Tools (C++), or let Nuitka download MinGW
     Linux   : sudo apt install gcc
     macOS   : xcode-select --install
 """
 
 from __future__ import annotations
 
-import argparse
 import os
 import platform
 import shutil
@@ -33,315 +32,230 @@ import subprocess
 import sys
 import time
 import tomllib
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 from importlib.util import find_spec
 from pathlib import Path
-from typing import Final, Literal
 
-type Mode = Literal["onefile", "standalone"]
-type Compiler = Literal["auto", "msvc", "mingw"]
+import click
 
-ROOT: Final = Path(__file__).resolve().parent.parent
-ENTRY: Final = ROOT / "src" / "ngkos_cli" / "__main__.py"
-DIST: Final = ROOT / "dist"
-PYPROJECT: Final = ROOT / "pyproject.toml"
+ROOT = Path(__file__).resolve().parent.parent
+ENTRY = ROOT / "src" / "ngkos_cli" / "__main__.py"
+DIST = ROOT / "dist"
+PYPROJECT = ROOT / "pyproject.toml"
 
-APP_NAME: Final = "ngkos"
-DESKRIPSI: Final = "Buku kas harian anak kos di terminal"
-PAKET_DIBUNDEL: Final = ("textual", "rich", "click")
-PAKET_METADATA: Final = ("textual",)
-VERSI_DEFAULT: Final = "0.1.0"
-EXIT_PRASYARAT: Final = 2
-OPSI_COMPILER: Final[Mapping[Compiler, tuple[str, ...]]] = {
+APP_NAME = "ngkos"
+APP_DESCRIPTION = "Daily cashbook in the terminal"
+BUNDLED_PACKAGES = ("textual", "rich", "click")
+METADATA_PACKAGES = ("textual",)
+DEFAULT_VERSION = "0.1.0"
+EXIT_PREREQ = 2
+COMPILER_FLAGS = {
     "auto": (),
     "msvc": ("--msvc=latest",),
     "mingw": ("--mingw64",),
 }
 
 
-@dataclass(frozen=True, slots=True)
-class KonfigurasiBuild:
-    """Semua pilihan yang menentukan perintah Nuitka."""
-
-    nama: str
-    mode: Mode
-    entry: Path
-    output_dir: Path
-    versi: str
-    jobs: int
-    cepat: bool
-    windows: bool
-    compiler: Compiler = "auto"
-
-
-# ============================================================================
-# Fungsi murni
-# ============================================================================
-
-
-def susun_perintah(cfg: KonfigurasiBuild) -> list[str]:
-    """Susun perintah `python -m nuitka ...` dari konfigurasi."""
-    perintah = [
-        sys.executable,
-        "-m",
-        "nuitka",
-        f"--{cfg.mode}",
-        "--report=compilation-report.xml",
-        "--assume-yes-for-downloads",
-        "--remove-output",
-        f"--output-dir={cfg.output_dir}",
-        f"--output-filename={cfg.nama}",
-        f"--jobs={cfg.jobs}",
-    ]
-    for paket in PAKET_DIBUNDEL:
-        perintah += [f"--include-package={paket}", f"--include-package-data={paket}"]
-    perintah += [f"--include-distribution-metadata={paket}" for paket in PAKET_METADATA]
-    if cfg.cepat:
-        perintah.append("--lto=no")
-    if cfg.windows:
-        perintah += OPSI_COMPILER[cfg.compiler]
-        perintah += [
-            f"--product-name={cfg.nama}",
-            f"--product-version={cfg.versi}",
-            f"--file-description={DESKRIPSI}",
-        ]
-    perintah.append(str(cfg.entry))
-    return perintah
-
-
-def lokasi_hasil(cfg: KonfigurasiBuild) -> Path:
-    """Lokasi file executable hasil build."""
-    nama_file = cfg.nama + (".exe" if cfg.windows else "")
-    if cfg.mode == "onefile":
-        return cfg.output_dir / nama_file
-    return cfg.output_dir / f"{cfg.entry.stem}.dist" / nama_file
-
-
-def path_tanpa_gcc(
-    path_env: str,
-    ada_gcc: Callable[[Path], bool],
-    pemisah: str = os.pathsep,
-) -> str:
-    """PATH tanpa folder yang berisi gcc.exe.
-
-    Nuitka di Windows mengabaikan gcc selain winlibs miliknya sendiri dan
-    mengeluh. Dengan membuang folder itu dari PATH *proses build saja*,
-    MSYS2 dkk. tetap utuh untuk keperluan lain.
-    """
-    sisa = [
-        item for item in path_env.split(pemisah) if item and not ada_gcc(Path(item))
-    ]
-    return pemisah.join(sisa)
-
-
-def env_tanpa_gcc(
-    env: Mapping[str, str],
-    ada_gcc: Callable[[Path], bool],
-    pemisah: str = os.pathsep,
-) -> dict[str, str]:
-    """Salinan `env` dengan PATH sudah dibersihkan (nama variabel tak peka huruf besar/kecil)."""
-    salinan = dict(env)
-    kunci = next((nama for nama in salinan if nama.upper() == "PATH"), None)
-    if kunci is not None:
-        salinan[kunci] = path_tanpa_gcc(salinan[kunci], ada_gcc, pemisah)
-    return salinan
-
-
-def folder_pasang(windows: bool, lingkungan: dict[str, str] | None = None) -> Path:
-    """Folder tujuan untuk `--install`."""
-    env = os.environ if lingkungan is None else lingkungan
-    if windows:
-        dasar = Path(env.get("LOCALAPPDATA", str(Path.home() / "AppData" / "Local")))
-        return dasar / APP_NAME / "bin"
-    return Path.home() / ".local" / "bin"
-
-
-def ada_di_path(folder: Path, path_env: str) -> bool:
-    """Cek apakah `folder` sudah ada di variabel PATH."""
-    return str(folder) in path_env.split(os.pathsep)
-
-
-def baca_versi(pyproject: Path) -> str:
-    """Ambil versi dari pyproject.toml; pakai default jika gagal."""
+def read_version(pyproject: Path = PYPROJECT) -> str:
+    """Read project version from pyproject.toml, falling back to DEFAULT_VERSION."""
     try:
         data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
         return str(data["project"]["version"])
     except (OSError, KeyError, tomllib.TOMLDecodeError):
-        return VERSI_DEFAULT
+        return DEFAULT_VERSION
 
 
-def _perintah_pasang(nama: str) -> str:
-    if nama == "nuitka":
-        return 'uv add --dev "nuitka[onefile]"'
-    return f"uv add {nama}"
-
-
-def cari_masalah(
-    sistem: str, ada_modul: dict[str, bool], ada_alat: dict[str, bool]
+def build_command(
+    *,
+    mode: str,
+    name: str,
+    jobs: int,
+    fast: bool,
+    compiler: str,
+    version: str,
+    is_windows: bool,
 ) -> list[str]:
-    """Daftar prasyarat yang belum terpenuhi (kosong = siap build)."""
-    masalah = [
-        f"Paket '{nama}' belum terpasang. Jalankan: {_perintah_pasang(nama)}"
-        for nama, ada in ada_modul.items()
-        if not ada
+    """Assemble the `python -m nuitka ...` command."""
+    cmd = [
+        sys.executable,
+        "-m",
+        "nuitka",
+        f"--{mode}",
+        "--report=compilation-report.xml",
+        "--assume-yes-for-downloads",
+        "--remove-output",
+        f"--output-dir={DIST}",
+        f"--output-filename={name}",
+        f"--jobs={jobs}",
     ]
-    if sistem == "Linux":
-        if not (ada_alat.get("gcc") or ada_alat.get("cc")):
-            masalah.append("Compiler C tidak ditemukan. Jalankan: sudo apt install gcc")
-        if not ada_alat.get("patchelf"):
-            masalah.append("patchelf tidak ditemukan. Jalankan: uv add --dev patchelf")
-    if sistem == "Darwin" and not ada_alat.get("cc"):
-        masalah.append("Compiler C tidak ditemukan. Jalankan: xcode-select --install")
-    return masalah
+    for pkg in BUNDLED_PACKAGES:
+        cmd.extend((f"--include-package={pkg}", f"--include-package-data={pkg}"))
+    cmd.extend(f"--include-distribution-metadata={pkg}" for pkg in METADATA_PACKAGES)
+    if fast:
+        cmd.append("--lto=no")
+    if is_windows:
+        cmd.extend(COMPILER_FLAGS[compiler])
+        cmd.extend((
+            f"--product-name={name}",
+            f"--product-version={version}",
+            f"--file-description={APP_DESCRIPTION}",
+        ))
+    cmd.append(str(ENTRY))
+    return cmd
 
 
-# ============================================================================
-# I/O
-# ============================================================================
+def output_path(name: str, standalone: bool, is_windows: bool) -> Path:
+    """Return the expected path to the built executable."""
+    filename = name + (".exe" if is_windows else "")
+    if standalone:
+        return DIST / f"{ENTRY.stem}.dist" / filename
+    return DIST / filename
 
 
-def periksa_prasyarat() -> list[str]:
-    modul = {nama: find_spec(nama) is not None for nama in ("nuitka", *PAKET_DIBUNDEL)}
-    alat = {nama: shutil.which(nama) is not None for nama in ("gcc", "cc", "patchelf")}
-    return cari_masalah(platform.system(), modul, alat)
+def windows_build_env() -> dict[str, str]:
+    """Return an env copy with non-winlibs gcc.exe directories removed from PATH."""
+    env = dict(os.environ)
+    for key in list(env):
+        if key.upper() == "PATH":
+            kept = [
+                entry
+                for entry in env[key].split(os.pathsep)
+                if entry and not (Path(entry) / "gcc.exe").is_file()
+            ]
+            env[key] = os.pathsep.join(kept)
+    return env
 
 
-def ada_gcc_exe(folder: Path) -> bool:
-    return (folder / "gcc.exe").is_file()
+def check_prerequisites(system: str) -> list[str]:
+    """Return a list of missing build prerequisites (empty means ready)."""
+    issues: list[str] = []
+    for pkg in ("nuitka", *BUNDLED_PACKAGES):
+        if find_spec(pkg) is None:
+            hint = 'uv add --dev "nuitka[onefile]"' if pkg == "nuitka" else f"uv add {pkg}"
+            issues.append(f"Package '{pkg}' is not installed. Run: {hint}")
+    if system == "Linux":
+        if not (shutil.which("gcc") or shutil.which("cc")):
+            issues.append("C compiler not found. Run: sudo apt install gcc")
+        if not shutil.which("patchelf"):
+            issues.append("patchelf not found. Run: uv add --dev patchelf")
+    elif system == "Darwin" and not shutil.which("cc"):
+        issues.append("C compiler not found. Run: xcode-select --install")
+    return issues
 
 
-def jalankan_build(perintah: Sequence[str], env: Mapping[str, str]) -> int:
-    try:
-        return subprocess.run(perintah, cwd=ROOT, env=dict(env), check=False).returncode
-    except KeyboardInterrupt:
-        print("\nBuild dibatalkan.", file=sys.stderr)
-        return 130
+def install_binary(binary: Path, is_windows: bool) -> None:
+    """Copy the built executable into a user PATH directory and print setup hints if needed."""
+    if is_windows:
+        local_app_data = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        target_dir = local_app_data / APP_NAME / "bin"
+    else:
+        target_dir = Path.home() / ".local" / "bin"
 
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dest = target_dir / binary.name
+    shutil.copy2(binary, dest)
+    dest.chmod(0o755)
+    click.echo(f"✔ Installed to {dest}")
 
-def pasang(hasil: Path, windows: bool) -> None:
-    """Salin executable ke folder PATH pengguna dan beri petunjuk jika perlu."""
-    tujuan = folder_pasang(windows)
-    tujuan.mkdir(parents=True, exist_ok=True)
-    salinan = tujuan / hasil.name
-    shutil.copy2(hasil, salinan)
-    salinan.chmod(0o755)
-    print(f"✔ Terpasang di {salinan}")
-    if ada_di_path(tujuan, os.environ.get("PATH", "")):
-        print(f"  Jalankan dari mana saja: {APP_NAME}")
+    if str(target_dir) in os.environ.get("PATH", "").split(os.pathsep):
+        click.echo(f"  Run from anywhere: {APP_NAME}")
         return
-    print(f"  Folder {tujuan} belum ada di PATH.")
-    print(f"  {_petunjuk_path(tujuan, windows)}")
 
-
-def _petunjuk_path(folder: Path, windows: bool) -> str:
-    if windows:
-        return (
-            'PowerShell: [Environment]::SetEnvironmentVariable("Path", '
-            f'$env:Path + ";{folder}", "User")  lalu buka ulang terminal.'
+    click.echo(f"  {target_dir} is not in PATH yet.")
+    if is_windows:
+        click.echo(
+            '  PowerShell: [Environment]::SetEnvironmentVariable("Path", '
+            f'$env:Path + ";{target_dir}", "User")  then restart your terminal.'
         )
-    return f'Tambahkan ke ~/.bashrc atau ~/.zshrc:  export PATH="{folder}:$PATH"'
+    else:
+        click.echo(f'  Add to ~/.bashrc or ~/.zshrc:  export PATH="{target_dir}:$PATH"')
 
 
-def ukuran_mb(path: Path) -> float:
-    return path.stat().st_size / (1024 * 1024)
-
-
-# ============================================================================
-# CLI
-# ============================================================================
-
-
-def bangun_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description="Build ngkos menjadi executable dengan Nuitka."
-    )
-    parser.add_argument(
-        "--standalone", action="store_true", help="folder mandiri, bukan satu file"
-    )
-    parser.add_argument(
-        "--fast", action="store_true", help="tanpa LTO: build lebih cepat"
-    )
-    parser.add_argument(
-        "--clean", action="store_true", help="hapus dist/ sebelum build"
-    )
-    parser.add_argument(
-        "--install", action="store_true", help="salin hasil ke folder PATH (onefile)"
-    )
-    parser.add_argument(
-        "--dry-run", action="store_true", help="hanya tampilkan perintah"
-    )
-    parser.add_argument(
-        "--compiler",
-        choices=tuple(OPSI_COMPILER),
-        default="auto",
-        help="khusus Windows: auto (Nuitka memilih), msvc, atau mingw (winlibs)",
-    )
-    parser.add_argument(
-        "--name", default=APP_NAME, help=f"nama executable (default {APP_NAME})"
-    )
-    parser.add_argument(
-        "--jobs", type=int, default=os.cpu_count() or 2, help="jumlah proses compiler"
-    )
-    return parser
-
-
-def konfigurasi_dari(args: argparse.Namespace) -> KonfigurasiBuild:
-    mode: Mode = "standalone" if args.standalone else "onefile"
-    return KonfigurasiBuild(
-        nama=args.name,
+@click.command(help="Build ngkos into an executable with Nuitka.")
+@click.option("--standalone", is_flag=True, help="Build standalone folder instead of onefile.")
+@click.option("--fast", is_flag=True, help="Disable LTO for faster builds.")
+@click.option("--clean", is_flag=True, help="Remove dist/ before building.")
+@click.option("--install", is_flag=True, help="Copy executable to user PATH (onefile only).")
+@click.option("--dry-run", is_flag=True, help="Print the Nuitka command and exit.")
+@click.option(
+    "--compiler",
+    type=click.Choice(tuple(COMPILER_FLAGS)),
+    default="auto",
+    show_default=True,
+    help="Windows only: auto (Nuitka choice), msvc, or mingw (winlibs).",
+)
+@click.option("--name", default=APP_NAME, show_default=True, help="Executable name.")
+@click.option(
+    "--jobs",
+    type=click.IntRange(min=1),
+    default=os.cpu_count() or 2,
+    show_default=True,
+    help="Parallel compiler jobs.",
+)
+def main(
+    standalone: bool,
+    fast: bool,
+    clean: bool,
+    install: bool,
+    dry_run: bool,
+    compiler: str,
+    name: str,
+    jobs: int,
+) -> None:
+    system = platform.system()
+    is_windows = system == "Windows"
+    mode = "standalone" if standalone else "onefile"
+    version = read_version()
+    cmd = build_command(
         mode=mode,
-        entry=ENTRY,
-        output_dir=DIST,
-        versi=baca_versi(PYPROJECT),
-        jobs=max(1, args.jobs),
-        cepat=args.fast,
-        windows=platform.system() == "Windows",
-        compiler=args.compiler,
+        name=name,
+        jobs=jobs,
+        fast=fast,
+        compiler=compiler,
+        version=version,
+        is_windows=is_windows,
     )
 
-
-def main(argv: Sequence[str] | None = None) -> int:
-    args = bangun_parser().parse_args(argv)
-    cfg = konfigurasi_dari(args)
-    perintah = susun_perintah(cfg)
-    if args.dry_run:
-        print(" \\\n  ".join(perintah))
-        return 0
-    if not cfg.entry.is_file():
-        print(f"✘ File utama tidak ditemukan: {cfg.entry}", file=sys.stderr)
-        return EXIT_PRASYARAT
-    if args.install and cfg.mode != "onefile":
-        print(
-            "✘ --install hanya untuk mode onefile (tanpa --standalone).",
-            file=sys.stderr,
-        )
-        return EXIT_PRASYARAT
-    if masalah := periksa_prasyarat():
-        print("✘ Prasyarat belum lengkap:", file=sys.stderr)
-        print("\n".join(f"  - {item}" for item in masalah), file=sys.stderr)
-        return EXIT_PRASYARAT
-    if cfg.compiler != "auto" and not cfg.windows:
-        print("ℹ --compiler hanya berlaku di Windows; diabaikan.", file=sys.stderr)
-    if args.clean and DIST.exists():
+    if dry_run:
+        click.echo(" \\\n  ".join(cmd))
+        return
+    if not ENTRY.is_file():
+        click.echo(f"✘ Entry file not found: {ENTRY}", err=True)
+        raise SystemExit(EXIT_PREREQ)
+    if install and standalone:
+        click.echo("✘ --install only supports onefile mode (omit --standalone).", err=True)
+        raise SystemExit(EXIT_PREREQ)
+    if issues := check_prerequisites(system):
+        click.echo("✘ Missing prerequisites:", err=True)
+        click.echo("\n".join(f"  - {issue}" for issue in issues), err=True)
+        raise SystemExit(EXIT_PREREQ)
+    if compiler != "auto" and not is_windows:
+        click.echo("i --compiler only applies on Windows; ignoring.", err=True)
+    if clean and DIST.exists():
         shutil.rmtree(DIST)
-    env = env_tanpa_gcc(os.environ, ada_gcc_exe) if cfg.windows else dict(os.environ)
-    print(
-        f"▶ Build {cfg.nama} {cfg.versi} ({cfg.mode}, compiler: {cfg.compiler}) — build pertama bisa 10–30 menit..."
+
+    env = windows_build_env() if is_windows else dict(os.environ)
+    click.echo(
+        f"▶ Building {name} {version} ({mode}, compiler: {compiler})"
+        " — first build may take 10–30 minutes..."
     )
-    mulai = time.monotonic()
-    kode = jalankan_build(perintah, env)
-    if kode != 0:
-        print(f"✘ Build gagal (exit code {kode}).", file=sys.stderr)
-        return kode
-    hasil = lokasi_hasil(cfg)
-    print(
-        f"✔ Selesai dalam {time.monotonic() - mulai:.0f} detik: {hasil} ({ukuran_mb(hasil):.1f} MB)"
-    )
-    if args.install:
-        pasang(hasil, cfg.windows)
-    return 0
+
+    started = time.monotonic()
+    try:
+        returncode = subprocess.run(cmd, cwd=ROOT, env=env, check=False).returncode
+    except KeyboardInterrupt:
+        click.echo("\nBuild cancelled.", err=True)
+        raise SystemExit(130) from None
+
+    if returncode != 0:
+        click.echo(f"✘ Build failed (exit code {returncode}).", err=True)
+        raise SystemExit(returncode)
+
+    artifact = output_path(name, standalone, is_windows)
+    size_mb = artifact.stat().st_size / (1024 * 1024)
+    click.echo(f"✔ Done in {time.monotonic() - started:.0f}s: {artifact} ({size_mb:.1f} MB)")
+    if install:
+        install_binary(artifact, is_windows)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

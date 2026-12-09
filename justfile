@@ -26,8 +26,8 @@ fmt:
     uv --directory {{cli_dir}} run ruff format .
     uv --directory {{cli_dir}} run ruff check --fix .
 
-build-cli:
-    uv --directory {{cli_dir}} run python tools/build.py
+build-cli *args:
+    uv --directory {{cli_dir}} run python tools/build.py {{args}}
 
 clean:
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue {{cli_dir}}/dist, {{cli_dir}}/build, {{cli_dir}}/*.build, {{cli_dir}}/*.dist

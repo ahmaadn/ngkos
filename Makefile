@@ -29,7 +29,7 @@ fmt:
 	$(CLI) run ruff check --fix .
 
 build-cli:
-	$(CLI) run python tools/build.py
+	$(CLI) run python tools/build.py $(ARGS)
 
 clean:
 	rm -rf apps/cli/dist apps/cli/build apps/cli/*.build apps/cli/*.dist
