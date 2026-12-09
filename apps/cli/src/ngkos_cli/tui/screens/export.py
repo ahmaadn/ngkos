@@ -10,11 +10,11 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Input, Label, Select, Static
 
-from ngkos_cli.utils.dates import month_name
-from ngkos_cli.services.export import export_transactions
-from ngkos_cli.tui.widgets import LabelButton
 from ngkos_cli.exceptions import NgkosError
+from ngkos_cli.services.export import export_transactions
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
+from ngkos_cli.tui.widgets.label_button import LabelButton
+from ngkos_cli.utils.dates import month_name
 
 
 class ExportScreen(NgkosBaseScreen):
@@ -34,26 +34,21 @@ class ExportScreen(NgkosBaseScreen):
             ("JSON (.json)", "json"),
         ]
         yield Static("Ekspor Data", id="title")
-        with VerticalScroll(id="form-scroll"):
-            with Vertical(id="form-box"):
-                yield Label("Format")
-                yield Select(
-                    format_options, value="csv", allow_blank=False, id="format"
-                )
-                yield Label("Cakupan")
-                yield Select(
-                    scope_options, value="month", allow_blank=False, id="scope"
-                )
-                yield Label("Nama file")
-                yield Input(value=self._default_path("month", "csv"), id="path")
-                yield Static(
-                    "Path relatif disimpan di folder kerja. File yang ada akan ditimpa.",
-                    id="export-note",
-                )
-                yield Static("", id="status")
-                with Horizontal(id="buttons"):
-                    yield LabelButton("Ekspor", id="export")
-                    yield LabelButton("Kembali", id="back")
+        with VerticalScroll(id="form-scroll"), Vertical(id="form-box"):
+            yield Label("Format")
+            yield Select(format_options, value="csv", allow_blank=False, id="format")
+            yield Label("Cakupan")
+            yield Select(scope_options, value="month", allow_blank=False, id="scope")
+            yield Label("Nama file")
+            yield Input(value=self._default_path("month", "csv"), id="path")
+            yield Static(
+                "Path relatif disimpan di folder kerja. File yang ada akan ditimpa.",
+                id="export-note",
+            )
+            yield Static("", id="status")
+            with Horizontal(id="buttons"):
+                yield LabelButton("Ekspor", id="export")
+                yield LabelButton("Kembali", id="back")
         yield Static("enter pada nama file: ekspor · esc kembali · q keluar", id="hint")
 
     def on_mount(self) -> None:
@@ -71,9 +66,7 @@ class ExportScreen(NgkosBaseScreen):
         scope_val = self.query_one("#scope", Select).value
         fmt_val = self.query_one("#format", Select).value
         if scope_val in ("month", "all") and fmt_val in ("csv", "xlsx", "json"):
-            self.query_one("#path", Input).value = self._default_path(
-                str(scope_val), str(fmt_val)
-            )
+            self.query_one("#path", Input).value = self._default_path(str(scope_val), str(fmt_val))
             self.query_one("#status", Static).update("")
 
     def on_input_submitted(self, event: Input.Submitted) -> None:
@@ -118,6 +111,4 @@ class ExportScreen(NgkosBaseScreen):
             status.update(Text(f"Gagal mengekspor: {err}", style="bold"))
             return
 
-        status.update(
-            Text(f"{len(items)} transaksi diekspor ke {written_path}", style="bold")
-        )
+        status.update(Text(f"{len(items)} transaksi diekspor ke {written_path}", style="bold"))

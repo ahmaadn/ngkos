@@ -8,15 +8,15 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Static
 
-from ngkos_cli.utils.dates import month_name, shift_month, start_of_month
 from ngkos_cli.cli.render import (
     render_account_balances,
     render_budgets_table,
     render_category_breakdown,
     render_monthly_summary,
 )
-from ngkos_cli.tui.widgets import LabelButton
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
+from ngkos_cli.tui.widgets.label_button import LabelButton
+from ngkos_cli.utils.dates import month_name, shift_month, start_of_month
 
 
 class SummaryScreen(NgkosBaseScreen):

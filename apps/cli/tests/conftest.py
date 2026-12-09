@@ -10,7 +10,7 @@ import pytest
 from click.testing import CliRunner
 
 from ngkos_cli.services.transactions import ServiceNgkos
-from ngkos_cli.storage.sqlite import SqliteRepository
+from ngkos_cli.storage.sqlite.repository import SqliteRepository
 
 
 @pytest.fixture
@@ -30,9 +30,7 @@ def memory_repo() -> Iterator[SqliteRepository]:
 
 
 @pytest.fixture
-def service(
-    memory_repo: SqliteRepository, fixed_today: date
-) -> Iterator[ServiceNgkos]:
+def service(memory_repo: SqliteRepository, fixed_today: date) -> Iterator[ServiceNgkos]:
     """Provide a `ServiceNgkos` backed by an in-memory SQLite repository."""
     svc = ServiceNgkos(memory_repo, time=lambda: fixed_today)
     try:

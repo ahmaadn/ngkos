@@ -9,14 +9,14 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import Button, DataTable, Input, Label, Select, Static
 
-from ngkos_cli.utils.formatting import format_rupiah
 from ngkos_cli.cli.render import ACCOUNT_TYPE_LABELS
-from ngkos_cli.tui.widgets import LabelButton
 from ngkos_cli.config import AccountType
-from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.domain.models import Account
-from ngkos_cli.tui.screens.base import NgkosBaseScreen
+from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.services.transactions import ServiceNgkos
+from ngkos_cli.tui.screens.base import NgkosBaseScreen
+from ngkos_cli.tui.widgets.label_button import LabelButton
+from ngkos_cli.utils.formatting import format_rupiah
 
 
 class AccountFormScreen(Screen[Account | None]):
@@ -38,23 +38,22 @@ class AccountFormScreen(Screen[Account | None]):
             ("E-Wallet (ewallet)", "ewallet"),
         ]
         yield Static("Tambah Akun", id="title")
-        with VerticalScroll(id="form-scroll"):
-            with Vertical(id="form-box"):
-                yield Label("Nama akun  (contoh: BCA, GoPay)")
-                yield Input(id="name")
-                yield Label("Tipe akun")
-                yield Select(
-                    type_options,
-                    value="bank",
-                    allow_blank=False,
-                    id="account-type",
-                )
-                yield Label("Saldo awal  (0 · 500rb · 1jt)")
-                yield Input(value="0", id="initial-balance")
-                yield Label("", id="error", markup=False)
-                with Horizontal(id="buttons"):
-                    yield LabelButton("Simpan", id="save")
-                    yield LabelButton("Batal", id="cancel")
+        with VerticalScroll(id="form-scroll"), Vertical(id="form-box"):
+            yield Label("Nama akun  (contoh: BCA, GoPay)")
+            yield Input(id="name")
+            yield Label("Tipe akun")
+            yield Select(
+                type_options,
+                value="bank",
+                allow_blank=False,
+                id="account-type",
+            )
+            yield Label("Saldo awal  (0 · 500rb · 1jt)")
+            yield Input(value="0", id="initial-balance")
+            yield Label("", id="error", markup=False)
+            with Horizontal(id="buttons"):
+                yield LabelButton("Simpan", id="save")
+                yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter saldo: simpan · esc batal · q keluar", id="hint")
 
     def on_mount(self) -> None:

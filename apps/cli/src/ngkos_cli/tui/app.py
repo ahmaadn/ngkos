@@ -10,20 +10,7 @@ from ngkos_cli import config
 from ngkos_cli.config import TransactionType
 from ngkos_cli.domain.models import Transaction
 from ngkos_cli.services.transactions import ServiceNgkos
-from ngkos_cli.tui import themes
-from ngkos_cli.tui.screens import (
-    AccountsScreen,
-    BillsScreen,
-    BudgetsScreen,
-    CategoriesScreen,
-    ExportScreen,
-    MenuScreen,
-    PlansScreen,
-    SettingsScreen,
-    SummaryScreen,
-    TransactionFormScreen,
-    TransactionsScreen,
-)
+from ngkos_cli.tui import messages, themes
 from ngkos_cli.utils.dates import start_of_month
 from ngkos_cli.utils.formatting import format_rupiah
 
@@ -49,6 +36,8 @@ class NgkosApp(App[None]):
 
     def on_mount(self) -> None:
         """Push the minimalist vertical main menu on startup."""
+        from ngkos_cli.tui.screens.menu import MenuScreen
+
         self.push_screen(MenuScreen())
 
     def open_transaction_form(
@@ -68,9 +57,11 @@ class NgkosApp(App[None]):
                 on_saved()
             if initial is None:
                 label = saved.category_name or "Transfer"
-                self.notify(f"Tersimpan: {label} {format_rupiah(saved.amount)}")
+                self.notify(
+                    messages.NOTIFY_TX_SAVED.format(label=label, amount=format_rupiah(saved.amount))
+                )
             else:
-                self.notify("Transaksi diperbarui.")
+                self.notify(messages.NOTIFY_TX_UPDATED)
 
             if saved.type == "expense" and saved.category_id is not None:
                 budget_status = self._service.get_budget_alert(
@@ -79,14 +70,22 @@ class NgkosApp(App[None]):
                 if budget_status is not None:
                     if budget_status.usage_percent >= 100.0:
                         self.notify(
-                            f"Anggaran {budget_status.category_name} terlampaui ({budget_status.usage_percent:.1f}%)",
+                            messages.NOTIFY_BUDGET_EXCEEDED.format(
+                                category=budget_status.category_name,
+                                percent=budget_status.usage_percent,
+                            ),
                             severity="error",
                         )
                     elif budget_status.usage_percent >= config.BUDGET_WARNING_PERCENT:
                         self.notify(
-                            f"Anggaran {budget_status.category_name} terpakai {budget_status.usage_percent:.1f}%",
+                            messages.NOTIFY_BUDGET_WARNING.format(
+                                category=budget_status.category_name,
+                                percent=budget_status.usage_percent,
+                            ),
                             severity="warning",
                         )
+
+        from ngkos_cli.tui.screens.transaction_form import TransactionFormScreen
 
         self.push_screen(
             TransactionFormScreen(self._service, tx_type, initial),
@@ -95,36 +94,54 @@ class NgkosApp(App[None]):
 
     def open_summary(self) -> None:
         """Open the monthly summary and account balance screen."""
+        from ngkos_cli.tui.screens.summary import SummaryScreen
+
         self.push_screen(SummaryScreen())
 
     def open_transactions(self) -> None:
         """Open the transaction history browser screen."""
+        from ngkos_cli.tui.screens.transactions import TransactionsScreen
+
         self.push_screen(TransactionsScreen())
 
     def open_budgets(self) -> None:
         """Open the monthly budget management screen."""
+        from ngkos_cli.tui.screens.budgets import BudgetsScreen
+
         self.push_screen(BudgetsScreen())
 
     def open_bills(self) -> None:
         """Open the recurring bills management screen."""
+        from ngkos_cli.tui.screens.bills import BillsScreen
+
         self.push_screen(BillsScreen())
 
     def open_plans(self) -> None:
         """Open the grouped future purchase plans screen."""
+        from ngkos_cli.tui.screens.plans.list_screen import PlansScreen
+
         self.push_screen(PlansScreen())
 
     def open_accounts(self) -> None:
         """Open the account management screen."""
+        from ngkos_cli.tui.screens.accounts import AccountsScreen
+
         self.push_screen(AccountsScreen())
 
     def open_categories(self) -> None:
         """Open the category management screen."""
+        from ngkos_cli.tui.screens.categories import CategoriesScreen
+
         self.push_screen(CategoriesScreen())
 
     def open_export(self) -> None:
         """Open the data export screen."""
+        from ngkos_cli.tui.screens.export import ExportScreen
+
         self.push_screen(ExportScreen())
 
     def open_settings(self) -> None:
         """Open the application settings screen."""
+        from ngkos_cli.tui.screens.settings import SettingsScreen
+
         self.push_screen(SettingsScreen())

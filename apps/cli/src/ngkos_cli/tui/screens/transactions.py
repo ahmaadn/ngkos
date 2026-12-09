@@ -8,14 +8,14 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.widgets import Button, DataTable, Input, Static
 
-from ngkos_cli.utils.dates import month_name, shift_month, start_of_month
-from ngkos_cli.utils.formatting import format_rupiah
 from ngkos_cli.cli.render import build_transaction_cells
-from ngkos_cli.tui.widgets import LabelButton
 from ngkos_cli.config import TransactionType
 from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
 from ngkos_cli.tui.screens.confirm import ConfirmModal
+from ngkos_cli.tui.widgets.label_button import LabelButton
+from ngkos_cli.utils.dates import month_name, shift_month, start_of_month
+from ngkos_cli.utils.formatting import format_rupiah
 
 
 class TransactionsScreen(NgkosBaseScreen):
@@ -137,9 +137,7 @@ class TransactionsScreen(NgkosBaseScreen):
         empty_widget = self.query_one("#empty", Static)
         empty_widget.display = not items
         if query:
-            empty_widget.update(
-                Text(f"Tidak ada transaksi yang cocok dengan '{query}'.")
-            )
+            empty_widget.update(Text(f"Tidak ada transaksi yang cocok dengan '{query}'."))
         else:
             empty_widget.update(Text(f"Belum ada transaksi di {month_name(month)}."))
 
@@ -184,9 +182,7 @@ class TransactionsScreen(NgkosBaseScreen):
             self.notify("Tidak ada transaksi yang dipilih.", severity="warning")
             return
         tx = self.service.get_transaction(tx_id)
-        self.ngkos.open_transaction_form(
-            tx.type, initial=tx, on_saved=self.refresh_view
-        )
+        self.ngkos.open_transaction_form(tx.type, initial=tx, on_saved=self.refresh_view)
 
     def action_delete_tx(self) -> None:
         tx_id = self._selected_tx_id()
@@ -194,7 +190,11 @@ class TransactionsScreen(NgkosBaseScreen):
             self.notify("Tidak ada transaksi yang dipilih.", severity="warning")
             return
         tx = self.service.get_transaction(tx_id)
-        detail = f"{tx.transaction_date.isoformat()} · {tx.category_name or 'Transfer'} · {format_rupiah(tx.amount)}\n\"{tx.note}\""
+        cat_label = tx.category_name or "Transfer"
+        detail = (
+            f"{tx.transaction_date.isoformat()} · {cat_label} · "
+            f'{format_rupiah(tx.amount)}\n"{tx.note}"'
+        )
 
         def on_confirmed(accepted: bool | None) -> None:
             if not accepted:

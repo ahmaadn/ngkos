@@ -12,8 +12,9 @@ import pytest
 
 from ngkos_cli import config
 from ngkos_cli.exceptions import DatabaseVersionError
-from ngkos_cli.storage import schema
-from ngkos_cli.storage.sqlite import SqliteRepository, resolve_db_path
+from ngkos_cli.storage.sqlite import schema
+from ngkos_cli.storage.sqlite.connection import resolve_db_path
+from ngkos_cli.storage.sqlite.repository import SqliteRepository
 
 
 def test_fresh_memory_db_initializes_and_seeds(memory_repo: SqliteRepository) -> None:
@@ -118,9 +119,7 @@ def test_v2_plans_migration_from_v1_and_constraints(tmp_path: Path) -> None:
             version = conn.execute("PRAGMA user_version;").fetchone()[0]
             assert version == 2
 
-            groups = conn.execute(
-                "SELECT id, name FROM plan_groups ORDER BY id"
-            ).fetchall()
+            groups = conn.execute("SELECT id, name FROM plan_groups ORDER BY id").fetchall()
             assert [g["name"] for g in groups] == ["Umum"]
 
             conn.execute(
@@ -233,8 +232,7 @@ def test_incremental_migration_v2_to_v3(tmp_path: Path) -> None:
             with upgraded.connection() as conn:
                 version = conn.execute("PRAGMA user_version;").fetchone()[0]
                 cols = {
-                    row["name"]
-                    for row in conn.execute("PRAGMA table_info(accounts)").fetchall()
+                    row["name"] for row in conn.execute("PRAGMA table_info(accounts)").fetchall()
                 }
                 assert version == 3
                 assert "color" in cols

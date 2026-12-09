@@ -13,9 +13,7 @@ from ngkos_cli import config
 from ngkos_cli.cli.main import app, main
 
 
-def test_version_help_module_and_location(
-    cli_runner: CliRunner, db_path: Path
-) -> None:
+def test_version_help_module_and_location(cli_runner: CliRunner, db_path: Path) -> None:
     res = cli_runner.invoke(app, ["--version"])
     assert res.exit_code == 0
     assert config.APP_VERSION in res.stdout
@@ -39,9 +37,7 @@ def test_version_help_module_and_location(
     assert config.APP_VERSION in proc.stdout
 
 
-def test_interactive_prompt_for_missing_note_and_date(
-    cli_runner: CliRunner, db_path: Path
-) -> None:
+def test_interactive_prompt_for_missing_note_and_date(cli_runner: CliRunner, db_path: Path) -> None:
     res = cli_runner.invoke(
         app,
         ["--db", str(db_path), "out", "15000", "-c", "makan", "-a", "tunai"],
@@ -53,9 +49,7 @@ def test_interactive_prompt_for_missing_note_and_date(
     assert "Makan & Minum" in res.output
 
 
-def test_aliases_and_json_flag_positioning(
-    cli_runner: CliRunner, db_path: Path
-) -> None:
+def test_aliases_and_json_flag_positioning(cli_runner: CliRunner, db_path: Path) -> None:
     # Alias 'masuk' + --json placed after arguments
     res_in = cli_runner.invoke(
         app,
@@ -166,9 +160,7 @@ def test_full_cli_lifecycle_crud_budget_bills_master_export(
     )
     assert res_edit.exit_code == 0, res_edit.output
 
-    res_log = cli_runner.invoke(
-        app, [*db_args, "--json", "log", "--cari", "Caramel", "-a", "BCA"]
-    )
+    res_log = cli_runner.invoke(app, [*db_args, "--json", "log", "--cari", "Caramel", "-a", "BCA"])
     assert res_log.exit_code == 0, res_log.output
     log_items = json.loads(res_log.stdout)["data"]
     assert len(log_items) == 1
@@ -221,32 +213,24 @@ def test_full_cli_lifecycle_crud_budget_bills_master_export(
     assert json.loads(res_bills.stdout)["data"][0]["is_paid"] is True
 
     # Summary & Export
-    res_rekap = cli_runner.invoke(
-        app, [*db_args, "--json", "rekap", "--month", "2026-11"]
-    )
+    res_rekap = cli_runner.invoke(app, [*db_args, "--json", "rekap", "--month", "2026-11"])
     assert res_rekap.exit_code == 0, res_rekap.output
     assert json.loads(res_rekap.stdout)["data"]["total_expense"] == 185000
 
     xlsx_out = tmp_path / "report.xlsx"
-    res_exp = cli_runner.invoke(
-        app, [*db_args, "export", "-o", str(xlsx_out), "-f", "xlsx"]
-    )
+    res_exp = cli_runner.invoke(app, [*db_args, "export", "-o", str(xlsx_out), "-f", "xlsx"])
     assert res_exp.exit_code == 0, res_exp.output
     assert xlsx_out.is_file()
 
     # Remove transaction & budget
     assert cli_runner.invoke(app, [*db_args, "rm", str(tx_id), "--force"]).exit_code == 0
     assert (
-        cli_runner.invoke(
-            app, [*db_args, "budget", "rm", "Ngopi", "--month", "2026-11"]
-        ).exit_code
+        cli_runner.invoke(app, [*db_args, "budget", "rm", "Ngopi", "--month", "2026-11"]).exit_code
         == 0
     )
 
 
-def test_cli_plans_groups_links_and_buy_alias(
-    cli_runner: CliRunner, db_path: Path
-) -> None:
+def test_cli_plans_groups_links_and_buy_alias(cli_runner: CliRunner, db_path: Path) -> None:
     db_args = ["--db", str(db_path)]
 
     # Create plan group using 'rencana' alias
@@ -308,9 +292,7 @@ def test_cli_plans_groups_links_and_buy_alias(
     assert res_link.exit_code == 0, res_link.output
 
     # Show plan detail + links
-    res_show = cli_runner.invoke(
-        app, [*db_args, "--json", "plan", "show", str(plan_id)]
-    )
+    res_show = cli_runner.invoke(app, [*db_args, "--json", "plan", "show", str(plan_id)])
     assert res_show.exit_code == 0, res_show.output
     show_data = json.loads(res_show.stdout)["data"]
     assert len(show_data["links"]) == 2
@@ -339,9 +321,7 @@ def test_cli_plans_groups_links_and_buy_alias(
     assert bought["transaction_id"] is not None
 
 
-def test_cli_reset_data_confirmation_and_force(
-    cli_runner: CliRunner, db_path: Path
-) -> None:
+def test_cli_reset_data_confirmation_and_force(cli_runner: CliRunner, db_path: Path) -> None:
     db_args = ["--db", str(db_path)]
     assert (
         cli_runner.invoke(

@@ -51,9 +51,7 @@ def parse_amount(
 
         match = config.PATTERN_AMOUNT.fullmatch(cleaned)
         if match is None:
-            raise InvalidInputError(
-                f"Nominal '{text}' tidak valid. Contoh: 25000, 25rb, 1,5jt"
-            )
+            raise InvalidInputError(f"Nominal '{text}' tidak valid. Contoh: 25000, 25rb, 1,5jt")
         value = _calculate_amount(match.group("number"), match.group("suffix"))
         if is_negative:
             value = -value
@@ -142,7 +140,7 @@ def parse_due_day(value: int | str) -> int:
     return day
 
 
-def resolve_named_item(
+def resolve_named_item[T](
     query: str | int,
     items: Sequence[T],
     *,
@@ -181,11 +179,7 @@ def resolve_named_item(
             return candidates[0]
         if len(candidates) > 1:
             matched_names = ", ".join(get_name(item) for item in candidates)
-            raise InvalidInputError(
-                f"{entity_label} '{query}' ambigu ({matched_names})."
-            )
+            raise InvalidInputError(f"{entity_label} '{query}' ambigu ({matched_names}).")
 
     available = ", ".join(get_name(item) for item in items) or "-"
-    raise InvalidInputError(
-        f"{entity_label} '{query}' tidak ditemukan. Pilihan: {available}"
-    )
+    raise InvalidInputError(f"{entity_label} '{query}' tidak ditemukan. Pilihan: {available}")

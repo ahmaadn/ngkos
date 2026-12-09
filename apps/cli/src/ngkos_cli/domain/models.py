@@ -4,14 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
-from ngkos_cli.config import (
-    AccountType,
-    CategoryType,
-    PlanPriority,
-    PlanStatus,
-    TransactionType,
-)
+type TransactionType = Literal["income", "expense", "transfer"]
+type CategoryType = Literal["income", "expense"]
+type AccountType = Literal["cash", "bank", "ewallet"]
+type PlanStatus = Literal["planned", "bought", "skipped"]
+type PlanPriority = Literal["low", "medium", "high"]
 
 
 @dataclass(frozen=True, slots=True)

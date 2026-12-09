@@ -9,12 +9,12 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import Button, DataTable, Input, Label, Select, Static
 
-from ngkos_cli.tui.widgets import LabelButton
 from ngkos_cli.config import CategoryType
-from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.domain.models import Category
-from ngkos_cli.tui.screens.base import NgkosBaseScreen
+from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.services.transactions import ServiceNgkos
+from ngkos_cli.tui.screens.base import NgkosBaseScreen
+from ngkos_cli.tui.widgets.label_button import LabelButton
 
 
 class CategoryFormScreen(Screen[Category | None]):
@@ -35,21 +35,20 @@ class CategoryFormScreen(Screen[Category | None]):
             ("Pemasukan (income)", "income"),
         ]
         yield Static("Tambah Kategori", id="title")
-        with VerticalScroll(id="form-scroll"):
-            with Vertical(id="form-box"):
-                yield Label("Nama kategori")
-                yield Input(id="name")
-                yield Label("Tipe")
-                yield Select(
-                    type_options,
-                    value="expense",
-                    allow_blank=False,
-                    id="category-type",
-                )
-                yield Label("", id="error", markup=False)
-                with Horizontal(id="buttons"):
-                    yield LabelButton("Simpan", id="save")
-                    yield LabelButton("Batal", id="cancel")
+        with VerticalScroll(id="form-scroll"), Vertical(id="form-box"):
+            yield Label("Nama kategori")
+            yield Input(id="name")
+            yield Label("Tipe")
+            yield Select(
+                type_options,
+                value="expense",
+                allow_blank=False,
+                id="category-type",
+            )
+            yield Label("", id="error", markup=False)
+            with Horizontal(id="buttons"):
+                yield LabelButton("Simpan", id="save")
+                yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · esc batal · q keluar", id="hint")
 
     def on_mount(self) -> None:

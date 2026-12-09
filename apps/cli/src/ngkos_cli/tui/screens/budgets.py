@@ -12,14 +12,14 @@ from textual.screen import Screen
 from textual.widgets import Button, DataTable, Input, Label, Select, Static
 
 from ngkos_cli import config
-from ngkos_cli.utils.dates import format_month_key, month_name, shift_month, start_of_month
-from ngkos_cli.utils.formatting import format_rupiah
-from ngkos_cli.tui.widgets import LabelButton
-from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.domain.models import BudgetStatus
+from ngkos_cli.exceptions import NgkosError
+from ngkos_cli.services.transactions import ServiceNgkos
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
 from ngkos_cli.tui.screens.confirm import ConfirmModal
-from ngkos_cli.services.transactions import ServiceNgkos
+from ngkos_cli.tui.widgets.label_button import LabelButton
+from ngkos_cli.utils.dates import format_month_key, month_name, shift_month, start_of_month
+from ngkos_cli.utils.formatting import format_rupiah
 
 
 class BudgetFormScreen(Screen[BudgetStatus | None]):
@@ -37,9 +37,7 @@ class BudgetFormScreen(Screen[BudgetStatus | None]):
         self._can_submit = True
 
     def compose(self) -> ComposeResult:
-        categories = self._service.list_categories(
-            category_type="expense", include_inactive=False
-        )
+        categories = self._service.list_categories(category_type="expense", include_inactive=False)
         cat_options = [(c.name, c.id) for c in categories]
         missing_msg = ""
         if not cat_options:
@@ -47,29 +45,26 @@ class BudgetFormScreen(Screen[BudgetStatus | None]):
             self._can_submit = False
 
         yield Static("Atur Anggaran Bulanan", id="title")
-        with VerticalScroll(id="form-scroll"):
-            with Vertical(id="form-box"):
-                yield Label("Kategori pengeluaran")
-                if cat_options:
-                    yield Select(
-                        cat_options,
-                        value=cat_options[0][1],
-                        allow_blank=False,
-                        id="category",
-                    )
-                else:
-                    yield Select([], allow_blank=True, id="category", disabled=True)
+        with VerticalScroll(id="form-scroll"), Vertical(id="form-box"):
+            yield Label("Kategori pengeluaran")
+            if cat_options:
+                yield Select(
+                    cat_options,
+                    value=cat_options[0][1],
+                    allow_blank=False,
+                    id="category",
+                )
+            else:
+                yield Select([], allow_blank=True, id="category", disabled=True)
 
-                yield Label("Batas anggaran  (500rb · 1,5jt)")
-                yield Input(id="limit-amount")
-                yield Label("Bulan  (YYYY-MM)")
-                yield Input(value=format_month_key(self._active_month), id="month")
-                yield Label(missing_msg, id="error", markup=False)
-                with Horizontal(id="buttons"):
-                    yield LabelButton(
-                        "Simpan", id="save", disabled=not self._can_submit
-                    )
-                    yield LabelButton("Batal", id="cancel")
+            yield Label("Batas anggaran  (500rb · 1,5jt)")
+            yield Input(id="limit-amount")
+            yield Label("Bulan  (YYYY-MM)")
+            yield Input(value=format_month_key(self._active_month), id="month")
+            yield Label(missing_msg, id="error", markup=False)
+            with Horizontal(id="buttons"):
+                yield LabelButton("Simpan", id="save", disabled=not self._can_submit)
+                yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter bulan: simpan · esc batal · q keluar", id="hint")
 
     def on_mount(self) -> None:
@@ -102,9 +97,7 @@ class BudgetFormScreen(Screen[BudgetStatus | None]):
         limit_raw = self.query_one("#limit-amount", Input).value
         month_raw = self.query_one("#month", Input).value
         try:
-            saved = self._service.set_budget(
-                int(str(cat_val)), limit_raw, month_raw
-            )
+            saved = self._service.set_budget(int(str(cat_val)), limit_raw, month_raw)
         except NgkosError as err:
             self.query_one("#error", Label).update(str(err))
             return
@@ -137,9 +130,7 @@ class BudgetsScreen(NgkosBaseScreen):
                 yield LabelButton("Atur anggaran", id="add-budget")
                 yield LabelButton("Hapus", id="delete-budget")
                 yield LabelButton("Kembali", id="back")
-        yield Static(
-            "a atur · d hapus · b/n/t bulan · esc kembali · q keluar", id="hint"
-        )
+        yield Static("a atur · d hapus · b/n/t bulan · esc kembali · q keluar", id="hint")
 
     def on_mount(self) -> None:
         table = self.query_one(DataTable)
@@ -200,9 +191,7 @@ class BudgetsScreen(NgkosBaseScreen):
 
         empty_widget = self.query_one("#empty", Static)
         empty_widget.display = not statuses
-        empty_widget.update(
-            Text(f"Belum ada anggaran di {month_name(month)}.")
-        )
+        empty_widget.update(Text(f"Belum ada anggaran di {month_name(month)}."))
         self.query_one("#delete-budget", Button).disabled = not statuses
         if statuses:
             table.move_cursor(row=min(old_row, len(statuses) - 1))
@@ -230,7 +219,8 @@ class BudgetsScreen(NgkosBaseScreen):
             self.ngkos.active_month = date(year, mon, 1)
             self.refresh_view()
             self.notify(
-                f"Anggaran {saved.category_name} ({saved.month}): {format_rupiah(saved.limit_amount)}"
+                f"Anggaran {saved.category_name} ({saved.month}): "
+                f"{format_rupiah(saved.limit_amount)}"
             )
 
         self.app.push_screen(

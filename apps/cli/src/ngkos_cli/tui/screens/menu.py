@@ -10,13 +10,22 @@ from textual.widgets import Button, Static
 
 from ngkos_cli.config import TransactionType
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
-from ngkos_cli.tui.widgets import LabelButton
+from ngkos_cli.tui.widgets.label_button import LabelButton
 from ngkos_cli.utils.dates import month_name
 from ngkos_cli.utils.formatting import format_rupiah
 
 
 class MenuScreen(NgkosBaseScreen):
     """Main vertical navigation menu screen."""
+
+    CSS = """
+    MenuScreen #title {
+        margin-bottom: 0;
+    }
+    LabelButton.menu {
+        width: 100%;
+    }
+    """
 
     BINDINGS = [  # noqa: RUF012
         Binding("a", "record('expense')", "Pengeluaran", show=False),
@@ -66,11 +75,7 @@ class MenuScreen(NgkosBaseScreen):
         month = self.ngkos.active_month
         total_balance = self.service.get_total_balance()
         theme = self.active_theme
-        balance_color = (
-            (theme.success or "green")
-            if total_balance >= 0
-            else (theme.error or "red")
-        )
+        balance_color = (theme.success or "green") if total_balance >= 0 else (theme.error or "red")
         subtitle = Text(f"{month_name(month)} · total saldo ")
         subtitle.append(format_rupiah(total_balance), style=f"bold {balance_color}")
         self.query_one("#subtitle", Static).update(subtitle)

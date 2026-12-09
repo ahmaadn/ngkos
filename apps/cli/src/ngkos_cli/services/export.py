@@ -152,16 +152,12 @@ def serialize_monthly_summary(summary: MonthlySummary) -> dict[str, Any]:
         "daily_average_expense": summary.daily_average_expense,
         "estimated_days_remaining": summary.estimated_days_remaining,
         "expense_by_category": [
-            {"category": name, "amount": amount}
-            for name, amount in summary.expense_by_category
+            {"category": name, "amount": amount} for name, amount in summary.expense_by_category
         ],
         "income_by_category": [
-            {"category": name, "amount": amount}
-            for name, amount in summary.income_by_category
+            {"category": name, "amount": amount} for name, amount in summary.income_by_category
         ],
-        "account_balances": [
-            serialize_account_balance(acc) for acc in summary.account_balances
-        ],
+        "account_balances": [serialize_account_balance(acc) for acc in summary.account_balances],
         "budgets": [serialize_budget_status(b) for b in summary.budget_statuses],
     }
 
@@ -212,9 +208,7 @@ def serialize_plan_link(link: PlanLink) -> dict[str, Any]:
     }
 
 
-def serialize_plan(
-    plan: Plan, links: Sequence[PlanLink] | None = None
-) -> dict[str, Any]:
+def serialize_plan(plan: Plan, links: Sequence[PlanLink] | None = None) -> dict[str, Any]:
     """Convert a `Plan` (and optional links) to a JSON-serializable dictionary."""
     payload: dict[str, Any] = {
         "id": plan.id,
@@ -234,9 +228,7 @@ def serialize_plan(
         "account_name": plan.account_name,
         "transaction_id": plan.transaction_id,
         "target_date": None if plan.target_date is None else plan.target_date.isoformat(),
-        "purchased_at": (
-            None if plan.purchased_at is None else plan.purchased_at.isoformat()
-        ),
+        "purchased_at": (None if plan.purchased_at is None else plan.purchased_at.isoformat()),
         "note": plan.note,
         "link_count": plan.link_count,
         "primary_link": plan.primary_link,
@@ -248,9 +240,7 @@ def serialize_plan(
     return payload
 
 
-def resolve_export_format(
-    fmt: str | None, output_path: Path | None
-) -> ExportFormat:
+def resolve_export_format(fmt: str | None, output_path: Path | None) -> ExportFormat:
     """Resolve export format from explicit flag, output extension, or default."""
     if fmt is not None and fmt.strip():
         normalized = fmt.strip().lower()
@@ -298,9 +288,7 @@ def write_json(target: TextIO, transactions: Sequence[Transaction]) -> None:
 
 def _clean_xml_text(value: str) -> str:
     """Strip XML 1.0 disallowed control characters and escape entities."""
-    filtered = "".join(
-        ch for ch in value if ch in ("\t", "\n", "\r") or ord(ch) >= 0x20
-    )
+    filtered = "".join(ch for ch in value if ch in ("\t", "\n", "\r") or ord(ch) >= 0x20)
     return escape(filtered)
 
 
@@ -353,15 +341,14 @@ def write_xlsx(output_path: Path, transactions: Sequence[Transaction]) -> None:
                 cells.append(f'<c r="{ref}"{style_attr}><v>{val}</v></c>')
             else:
                 text = _clean_xml_text(str(val))
-                cells.append(
-                    f'<c r="{ref}" t="inlineStr"{style_attr}><is><t>{text}</t></is></c>'
-                )
+                cells.append(f'<c r="{ref}" t="inlineStr"{style_attr}><is><t>{text}</t></is></c>')
         sheet_rows_xml.append(f'<row r="{row_idx}">{"".join(cells)}</row>')
 
     content_types = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
-        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="rels" '
+        'ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
         '<Override PartName="/xl/workbook.xml" '
         'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
@@ -409,7 +396,9 @@ def write_xlsx(output_path: Path, transactions: Sequence[Transaction]) -> None:
         '<fill><patternFill patternType="gray125"/></fill>'
         "</fills>"
         '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
-        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+        '<cellStyleXfs count="1">'
+        '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'
+        "</cellStyleXfs>"
         '<cellXfs count="2">'
         '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
         '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
@@ -420,7 +409,7 @@ def write_xlsx(output_path: Path, transactions: Sequence[Transaction]) -> None:
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
         f"<cols>{cols_xml}</cols>"
-        f'<sheetData>{"".join(sheet_rows_xml)}</sheetData>'
+        f"<sheetData>{''.join(sheet_rows_xml)}</sheetData>"
         "</worksheet>"
     )
 
@@ -465,9 +454,7 @@ def export_transactions(
         return resolved_fmt, resolved_path, None
 
     if resolved_fmt == "xlsx":
-        raise InvalidInputError(
-            "Ekspor format xlsx membutuhkan target file (-o <nama_file.xlsx>)."
-        )
+        raise InvalidInputError("Ekspor format xlsx membutuhkan target file (-o <nama_file.xlsx>).")
 
     buffer = StringIO()
     if resolved_fmt == "csv":

@@ -10,28 +10,27 @@ from pathlib import Path
 from textual.widgets import DataTable, Input
 
 from ngkos_cli.services.transactions import ServiceNgkos
-from ngkos_cli.storage.sqlite import SqliteRepository
+from ngkos_cli.storage.sqlite.repository import SqliteRepository
 from ngkos_cli.tui.app import NgkosApp
-from ngkos_cli.tui.screens import (
-    AccountsScreen,
-    BillsScreen,
-    BudgetsScreen,
-    CategoriesScreen,
-    ConfirmModal,
-    ExportScreen,
-    MenuScreen,
+from ngkos_cli.tui.screens.accounts import AccountsScreen
+from ngkos_cli.tui.screens.bills import BillsScreen
+from ngkos_cli.tui.screens.budgets import BudgetsScreen
+from ngkos_cli.tui.screens.categories import CategoriesScreen
+from ngkos_cli.tui.screens.confirm import ConfirmModal
+from ngkos_cli.tui.screens.export import ExportScreen
+from ngkos_cli.tui.screens.menu import MenuScreen
+from ngkos_cli.tui.screens.plans.detail import PlanDetailScreen
+from ngkos_cli.tui.screens.plans.forms import (
     PlanBuyScreen,
-    PlanDetailScreen,
     PlanFormScreen,
-    PlanGroupFormScreen,
-    PlanGroupsScreen,
     PlanLinkFormScreen,
-    PlansScreen,
-    SettingsScreen,
-    SummaryScreen,
-    TransactionFormScreen,
-    TransactionsScreen,
 )
+from ngkos_cli.tui.screens.plans.groups import PlanGroupFormScreen, PlanGroupsScreen
+from ngkos_cli.tui.screens.plans.list_screen import PlansScreen
+from ngkos_cli.tui.screens.settings import SettingsScreen
+from ngkos_cli.tui.screens.summary import SummaryScreen
+from ngkos_cli.tui.screens.transaction_form import TransactionFormScreen
+from ngkos_cli.tui.screens.transactions import TransactionsScreen
 
 
 class TuiIntegrationTests(unittest.IsolatedAsyncioTestCase):
@@ -169,9 +168,7 @@ class TuiIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIsInstance(app.screen, MenuScreen)
 
                 # Settings screen + reset all data with ConfirmModal
-                service.record_transaction(
-                    "income", "100rb", "Sisa", "2026-11-26", category="gaji"
-                )
+                service.record_transaction("income", "100rb", "Sisa", "2026-11-26", category="gaji")
                 self.assertNotEqual(service.get_total_balance(), 0)
 
                 await pilot.press("s")

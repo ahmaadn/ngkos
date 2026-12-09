@@ -88,9 +88,7 @@ def build_transaction_cells(
     )
 
 
-def render_transactions_table(
-    transactions: Sequence[Transaction], title: str
-) -> Table:
+def render_transactions_table(transactions: Sequence[Transaction], title: str) -> Table:
     """Render a Rich table of transactions for CLI output."""
     table = Table(title=title, expand=True, header_style="bold cyan")
     table.add_column("#", justify="right", style="dim")
@@ -142,9 +140,7 @@ def render_monthly_summary(
         Text("Saldo akhir", style="bold"),
         Text(format_rupiah(summary.closing_balance), style=closing_color),
     )
-    grid.add_row(
-        "Rata-rata keluar/hari", format_rupiah(summary.daily_average_expense)
-    )
+    grid.add_row("Rata-rata keluar/hari", format_rupiah(summary.daily_average_expense))
     days_left = summary.estimated_days_remaining
     if show_forecast and days_left is not None:
         grid.add_row("Estimasi saldo cukup", f"{days_left} hari lagi")
@@ -330,11 +326,7 @@ def render_bills_table(
         if not bill.is_active:
             status_text = Text("Nonaktif", style="dim")
         elif item.is_paid:
-            paid_info = (
-                f"Lunas ({format_date(item.paid_date)})"
-                if item.paid_date
-                else "Lunas"
-            )
+            paid_info = f"Lunas ({format_date(item.paid_date)})" if item.paid_date else "Lunas"
             status_text = Text(paid_info, style=success_color)
         else:
             status_text = Text("Belum bayar", style=warning_color)
@@ -474,16 +466,10 @@ def render_plans_table(
             status_text = Text("Rencana", style=warning_color)
 
         prio_style = (
-            error_color
-            if item.priority == "high"
-            else ("dim" if item.priority == "low" else "")
+            error_color if item.priority == "high" else ("dim" if item.priority == "low" else "")
         )
         qty_prefix = f"{item.quantity}x " if item.quantity > 1 else ""
-        actual_text = (
-            "-"
-            if item.actual_price is None
-            else format_rupiah(item.actual_price)
-        )
+        actual_text = "-" if item.actual_price is None else format_rupiah(item.actual_price)
         table.add_row(
             str(item.id),
             Text(item.group_name or "Tanpa Grup", style="dim"),
@@ -540,7 +526,8 @@ def render_plan_detail(
     grid.add_column(style="bold")
     grid.add_column()
 
-    grid.add_row("Item", f"#{plan.id} {plan.name}" + (f" (x{plan.quantity})" if plan.quantity > 1 else ""))
+    qty_suffix = f" (x{plan.quantity})" if plan.quantity > 1 else ""
+    grid.add_row("Item", f"#{plan.id} {plan.name}{qty_suffix}")
     grid.add_row("Grup", plan.group_name or "Tanpa Grup")
     status_label = PLAN_STATUS_LABELS.get(plan.status, plan.status)
     status_color = (

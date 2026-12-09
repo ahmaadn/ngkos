@@ -18,9 +18,7 @@ def test_transactions_transfers_and_balances(service: ServiceNgkos) -> None:
     service.record_transaction(
         "income", "1,5jt", "Kiriman bulanan", "2026-11-01", category="kiriman"
     )
-    service.record_transaction(
-        "expense", "25rb", "Nasi padang", "kemarin", category="makan"
-    )
+    service.record_transaction("expense", "25rb", "Nasi padang", "kemarin", category="makan")
     service.record_transaction(
         "transfer",
         "200rb",
@@ -52,9 +50,7 @@ def test_transactions_transfers_and_balances(service: ServiceNgkos) -> None:
             to_account="tunai",
         )
     with pytest.raises(InvalidInputError):
-        service.record_transaction(
-            "expense", "10rb", "   ", "2026-11-26", category="makan"
-        )
+        service.record_transaction("expense", "10rb", "   ", "2026-11-26", category="makan")
 
 
 def test_budgets_and_recurring_bills(service: ServiceNgkos) -> None:
@@ -69,9 +65,7 @@ def test_budgets_and_recurring_bills(service: ServiceNgkos) -> None:
     assert alert.usage_percent == 90.0
     assert alert.remaining_amount == 10_000
 
-    bill = service.add_recurring_bill(
-        "Sewa Kos", "850rb", "Bayar Kos", 5, "Rekening Utama"
-    )
+    bill = service.add_recurring_bill("Sewa Kos", "850rb", "Bayar Kos", 5, "Rekening Utama")
     unpaid = service.list_recurring_bills("2026-11")
     assert len(unpaid) == 1
     assert not unpaid[0].is_paid
@@ -83,9 +77,7 @@ def test_budgets_and_recurring_bills(service: ServiceNgkos) -> None:
 
 
 def test_export_csv_json_and_xlsx(service: ServiceNgkos, tmp_path: Path) -> None:
-    service.record_transaction(
-        "expense", "15rb", "Beli galon", "2026-11-24", category="makan"
-    )
+    service.record_transaction("expense", "15rb", "Beli galon", "2026-11-24", category="makan")
     items = service.list_transactions()
 
     csv_path = tmp_path / "out.csv"
@@ -141,9 +133,7 @@ def test_plans_groups_links_and_purchase_lifecycle(service: ServiceNgkos) -> Non
     assert plan.link_count == 1
 
     with pytest.raises(InvalidInputError):
-        service.add_plan(
-            "Invalid Budget", min_budget="500rb", max_budget="200rb"
-        )
+        service.add_plan("Invalid Budget", min_budget="500rb", max_budget="200rb")
 
     second_link = service.add_plan_link(
         plan.id, "https://shopee.co.id/kursi", title="Shopee", listed_price="690rb"
@@ -187,9 +177,7 @@ def test_plans_groups_links_and_purchase_lifecycle(service: ServiceNgkos) -> Non
 def test_reset_all_data_clears_all_tables_without_reseeding(service: ServiceNgkos) -> None:
     service.add_account("BCA", "bank", "500rb")
     service.add_category("Ngopi", "expense")
-    service.record_transaction(
-        "income", "1jt", "Bonus", "2026-11-10", category="Gaji / Freelance"
-    )
+    service.record_transaction("income", "1jt", "Bonus", "2026-11-10", category="Gaji / Freelance")
     service.set_budget("Ngopi", "150rb", "2026-11")
     service.add_recurring_bill("WiFi", "100rb", "Internet", 10, "BCA")
     grp = service.add_plan_group("Setup")

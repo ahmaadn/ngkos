@@ -12,7 +12,7 @@ from ngkos_cli.config import CategoryType, TransactionType
 from ngkos_cli.domain.models import Transaction
 from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.services.transactions import ServiceNgkos
-from ngkos_cli.tui.widgets import LabelButton
+from ngkos_cli.tui.widgets.label_button import LabelButton
 
 
 class TransactionFormScreen(Screen[Transaction | None]):
@@ -56,9 +56,7 @@ class TransactionFormScreen(Screen[Transaction | None]):
         categories = (
             []
             if cat_type is None
-            else self._service.list_categories(
-                category_type=cat_type, include_inactive=False
-            )
+            else self._service.list_categories(category_type=cat_type, include_inactive=False)
         )
         category_options = [(cat.name, cat.id) for cat in categories]
 
@@ -79,86 +77,81 @@ class TransactionFormScreen(Screen[Transaction | None]):
             else (account_options[0][1] if account_options else Select.NULL)
         )
 
-        with VerticalScroll(id="form-scroll"):
-            with Vertical(id="form-box"):
-                yield Label("Nominal  (25000 · 25rb · 1,5jt)")
-                yield Input(
-                    value=str(initial.amount) if initial else "",
-                    id="amount",
-                )
+        with VerticalScroll(id="form-scroll"), Vertical(id="form-box"):
+            yield Label("Nominal  (25000 · 25rb · 1,5jt)")
+            yield Input(
+                value=str(initial.amount) if initial else "",
+                id="amount",
+            )
 
-                yield Label("Akun asal" if self._tx_type == "transfer" else "Akun")
-                if account_options:
+            yield Label("Akun asal" if self._tx_type == "transfer" else "Akun")
+            if account_options:
+                yield Select(
+                    account_options,
+                    value=default_account_id,
+                    allow_blank=False,
+                    id="account",
+                )
+            else:
+                yield Select([], allow_blank=True, id="account", disabled=True)
+
+            if self._tx_type == "transfer":
+                yield Label("Akun tujuan")
+                if len(account_options) >= 2:
+                    default_to_id = (
+                        initial.to_account_id
+                        if initial and initial.to_account_id is not None
+                        else account_options[1][1]
+                    )
                     yield Select(
                         account_options,
-                        value=default_account_id,
+                        value=default_to_id,
                         allow_blank=False,
-                        id="account",
+                        id="to-account",
                     )
                 else:
-                    yield Select([], allow_blank=True, id="account", disabled=True)
-
-                if self._tx_type == "transfer":
-                    yield Label("Akun tujuan")
-                    if len(account_options) >= 2:
-                        default_to_id = (
-                            initial.to_account_id
-                            if initial and initial.to_account_id is not None
-                            else account_options[1][1]
-                        )
-                        yield Select(
-                            account_options,
-                            value=default_to_id,
-                            allow_blank=False,
-                            id="to-account",
-                        )
-                    else:
-                        yield Select(
-                            account_options,
-                            allow_blank=True,
-                            id="to-account",
-                            disabled=True,
-                        )
-                else:
-                    yield Label("Kategori")
-                    if category_options:
-                        default_cat_id = (
-                            initial.category_id
-                            if initial and initial.category_id is not None
-                            else category_options[0][1]
-                        )
-                        yield Select(
-                            category_options,
-                            value=default_cat_id,
-                            allow_blank=False,
-                            id="category",
-                        )
-                    else:
-                        yield Select(
-                            [],
-                            allow_blank=True,
-                            id="category",
-                            disabled=True,
-                        )
-
-                yield Label("Catatan")
-                yield Input(
-                    value=initial.note if initial else "",
-                    id="note",
-                )
-                yield Label("Tanggal  (kemarin · 19/11 · 2026-11-19)")
-                yield Input(
-                    value=(
-                        initial.transaction_date if initial else self._service.today()
-                    ).isoformat(),
-                    id="tx-date",
-                )
-                yield Label(missing_prereq, id="error", markup=False)
-                with Horizontal(id="buttons"):
-                    yield LabelButton(
-                        "Simpan", id="save", disabled=not self._can_submit
+                    yield Select(
+                        account_options,
+                        allow_blank=True,
+                        id="to-account",
+                        disabled=True,
                     )
-                    yield LabelButton("Batal", id="cancel")
+            else:
+                yield Label("Kategori")
+                if category_options:
+                    default_cat_id = (
+                        initial.category_id
+                        if initial and initial.category_id is not None
+                        else category_options[0][1]
+                    )
+                    yield Select(
+                        category_options,
+                        value=default_cat_id,
+                        allow_blank=False,
+                        id="category",
+                    )
+                else:
+                    yield Select(
+                        [],
+                        allow_blank=True,
+                        id="category",
+                        disabled=True,
+                    )
+
+            yield Label("Catatan")
+            yield Input(
+                value=initial.note if initial else "",
+                id="note",
+            )
+            yield Label("Tanggal  (kemarin · 19/11 · 2026-11-19)")
+            yield Input(
+                value=(initial.transaction_date if initial else self._service.today()).isoformat(),
+                id="tx-date",
+            )
+            yield Label(missing_prereq, id="error", markup=False)
+            with Horizontal(id="buttons"):
+                yield LabelButton("Simpan", id="save", disabled=not self._can_submit)
+                yield LabelButton("Batal", id="cancel")
 
         yield Static(
             "tab isian · enter tanggal: simpan · esc batal · q keluar",

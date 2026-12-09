@@ -5,21 +5,23 @@ from __future__ import annotations
 import os
 import re
 from pathlib import Path
-from typing import Final, Literal, TypeAlias
+from typing import Final, Literal
 
-from ngkos_cli._version import __version__
+from ngkos_cli import __version__
+from ngkos_cli.domain.models import (
+    AccountType,
+    CategoryType,
+    PlanPriority,
+    PlanStatus,
+    TransactionType,
+)
 
 APP_NAME: Final = "ngkos"
 APP_VERSION: Final = __version__
 APP_DESCRIPTION: Final = "Daily cashbook for boarding house students in your terminal."
 
 # Domain type aliases
-TransactionType: TypeAlias = Literal["income", "expense", "transfer"]
-CategoryType: TypeAlias = Literal["income", "expense"]
-AccountType: TypeAlias = Literal["cash", "bank", "ewallet"]
-ExportFormat: TypeAlias = Literal["csv", "xlsx", "json"]
-PlanStatus: TypeAlias = Literal["planned", "bought", "skipped"]
-PlanPriority: TypeAlias = Literal["low", "medium", "high"]
+type ExportFormat = Literal["csv", "xlsx", "json"]
 
 TRANSACTION_TYPES: Final[tuple[TransactionType, ...]] = ("income", "expense", "transfer")
 CATEGORY_TYPES: Final[tuple[CategoryType, ...]] = ("income", "expense")

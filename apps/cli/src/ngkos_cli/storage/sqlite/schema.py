@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from typing import Final, TypeAlias
+from typing import Final
 
-MigrationStep: TypeAlias = str | Callable[[sqlite3.Connection], None]
+type MigrationStep = str | Callable[[sqlite3.Connection], None]
 
 # Versioned schema migrations (v1+)
 MIGRATIONS: Final[dict[int, MigrationStep]] = {
@@ -62,9 +62,13 @@ MIGRATIONS: Final[dict[int, MigrationStep]] = {
         FOREIGN KEY (recurring_bill_id) REFERENCES recurring_bills(id) ON DELETE SET NULL,
 
         CHECK (
-            (type = 'transfer' AND to_account_id IS NOT NULL AND to_account_id != account_id AND category_id IS NULL)
-            OR
-            (type IN ('income', 'expense') AND to_account_id IS NULL AND category_id IS NOT NULL)
+            (
+                type = 'transfer'
+                AND to_account_id IS NOT NULL
+                AND to_account_id != account_id
+                AND category_id IS NULL
+            )
+            OR (type IN ('income', 'expense') AND to_account_id IS NULL AND category_id IS NOT NULL)
         )
     );
 
@@ -77,10 +81,14 @@ MIGRATIONS: Final[dict[int, MigrationStep]] = {
         UNIQUE(category_id, month)
     );
 
-    CREATE INDEX IF NOT EXISTS idx_transactions_date_desc ON transactions(transaction_date DESC, id DESC);
-    CREATE INDEX IF NOT EXISTS idx_transactions_type_date ON transactions(type, transaction_date);
-    CREATE INDEX IF NOT EXISTS idx_transactions_category ON transactions(category_id);
-    CREATE INDEX IF NOT EXISTS idx_transactions_bill ON transactions(recurring_bill_id, transaction_date);
+    CREATE INDEX IF NOT EXISTS idx_transactions_date_desc
+        ON transactions(transaction_date DESC, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_transactions_type_date
+        ON transactions(type, transaction_date);
+    CREATE INDEX IF NOT EXISTS idx_transactions_category
+        ON transactions(category_id);
+    CREATE INDEX IF NOT EXISTS idx_transactions_bill
+        ON transactions(recurring_bill_id, transaction_date);
 
     CREATE TRIGGER IF NOT EXISTS trg_transactions_updated_at
     AFTER UPDATE ON transactions
@@ -260,9 +268,21 @@ MIGRATIONS: Final[dict[int, MigrationStep]] = {
         COALESCE(SUM(CASE WHEN p.status = 'planned' THEN 1 ELSE 0 END), 0) AS planned_count,
         COALESCE(SUM(CASE WHEN p.status = 'bought' THEN 1 ELSE 0 END), 0) AS bought_count,
         COALESCE(SUM(CASE WHEN p.status = 'skipped' THEN 1 ELSE 0 END), 0) AS skipped_count,
-        COALESCE(SUM(CASE WHEN p.status = 'planned' THEN p.min_budget ELSE 0 END), 0) AS planned_min_total,
-        COALESCE(SUM(CASE WHEN p.status = 'planned' THEN COALESCE(p.max_budget, p.min_budget) ELSE 0 END), 0) AS planned_max_total,
-        COALESCE(SUM(CASE WHEN p.status = 'bought' THEN COALESCE(p.actual_price, 0) ELSE 0 END), 0) AS actual_spent_total
+        COALESCE(
+            SUM(CASE WHEN p.status = 'planned' THEN p.min_budget ELSE 0 END), 0
+        ) AS planned_min_total,
+        COALESCE(
+            SUM(
+                CASE
+                    WHEN p.status = 'planned' THEN COALESCE(p.max_budget, p.min_budget)
+                    ELSE 0
+                END
+            ),
+            0
+        ) AS planned_max_total,
+        COALESCE(
+            SUM(CASE WHEN p.status = 'bought' THEN COALESCE(p.actual_price, 0) ELSE 0 END), 0
+        ) AS actual_spent_total
     FROM plan_groups pg
     LEFT JOIN plans p ON p.group_id = pg.id
     GROUP BY pg.id, pg.name, pg.description, pg.target_month, pg.is_archived, pg.sort_order
@@ -355,9 +375,7 @@ def migrate_legacy_v1(conn: sqlite3.Connection) -> int:
     Assumes v1 schema tables and seed data have already been created on `conn`.
     Returns the number of migrated rows.
     """
-    account_row = conn.execute(
-        "SELECT id FROM accounts WHERE name = 'Tunai' LIMIT 1"
-    ).fetchone()
+    account_row = conn.execute("SELECT id FROM accounts WHERE name = 'Tunai' LIMIT 1").fetchone()
     if account_row is None:
         conn.execute(
             "INSERT INTO accounts (name, type, initial_balance) VALUES ('Tunai', 'cash', 0)"
@@ -377,9 +395,7 @@ def migrate_legacy_v1(conn: sqlite3.Connection) -> int:
     for row in legacy_rows:
         tx_type = "income" if row["jenis"] == "masuk" else "expense"
         raw_category = (row["kategori"] or "").strip() or "Lain-lain"
-        mapped_category = _LEGACY_CATEGORY_MAP.get(
-            (raw_category.lower(), tx_type), raw_category
-        )
+        mapped_category = _LEGACY_CATEGORY_MAP.get((raw_category.lower(), tx_type), raw_category)
 
         cat_row = conn.execute(
             "SELECT id FROM categories WHERE name = ? AND type = ? LIMIT 1",
@@ -407,7 +423,8 @@ def migrate_legacy_v1(conn: sqlite3.Connection) -> int:
             "INSERT INTO transactions "
             "(type, amount, account_id, to_account_id, category_id, "
             "recurring_bill_id, note, transaction_date, created_at, updated_at) "
-            "VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, COALESCE(NULLIF(?, ''), datetime('now', 'localtime')), "
+            "VALUES (?, ?, ?, NULL, ?, NULL, ?, ?, "
+            "COALESCE(NULLIF(?, ''), datetime('now', 'localtime')), "
             "COALESCE(NULLIF(?, ''), datetime('now', 'localtime')))",
             (
                 tx_type,

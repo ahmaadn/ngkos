@@ -12,7 +12,7 @@ from textual.widgets import Button, Static
 from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
 from ngkos_cli.tui.screens.confirm import ConfirmModal
-from ngkos_cli.tui.widgets import LabelButton
+from ngkos_cli.tui.widgets.label_button import LabelButton
 from ngkos_cli.utils.dates import start_of_month
 
 

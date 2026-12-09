@@ -9,13 +9,13 @@ from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.screen import Screen
 from textual.widgets import Button, DataTable, Input, Label, Select, Static
 
+from ngkos_cli.domain.models import RecurringBill, Transaction
+from ngkos_cli.exceptions import NgkosError
+from ngkos_cli.services.transactions import ServiceNgkos
+from ngkos_cli.tui.screens.base import NgkosBaseScreen
+from ngkos_cli.tui.widgets.label_button import LabelButton
 from ngkos_cli.utils.dates import month_name, shift_month, start_of_month
 from ngkos_cli.utils.formatting import format_rupiah
-from ngkos_cli.tui.widgets import LabelButton
-from ngkos_cli.exceptions import NgkosError
-from ngkos_cli.domain.models import RecurringBill, Transaction
-from ngkos_cli.tui.screens.base import NgkosBaseScreen
-from ngkos_cli.services.transactions import ServiceNgkos
 
 
 class BillFormScreen(Screen[RecurringBill | None]):
@@ -32,9 +32,7 @@ class BillFormScreen(Screen[RecurringBill | None]):
         self._can_submit = True
 
     def compose(self) -> ComposeResult:
-        categories = self._service.list_categories(
-            category_type="expense", include_inactive=False
-        )
+        categories = self._service.list_categories(category_type="expense", include_inactive=False)
         cat_options = [(c.name, c.id) for c in categories]
         accounts = self._service.list_accounts(include_inactive=False)
         acc_options: list[tuple[str, int]] = [("(Tidak ada)", 0)]
@@ -46,37 +44,34 @@ class BillFormScreen(Screen[RecurringBill | None]):
             self._can_submit = False
 
         yield Static("Tambah Tagihan Rutin", id="title")
-        with VerticalScroll(id="form-scroll"):
-            with Vertical(id="form-box"):
-                yield Label("Nama tagihan  (contoh: Sewa Kos)")
-                yield Input(id="name")
-                yield Label("Nominal  (contoh: 850rb)")
-                yield Input(id="amount")
-                yield Label("Kategori pengeluaran")
-                if cat_options:
-                    yield Select(
-                        cat_options,
-                        value=cat_options[0][1],
-                        allow_blank=False,
-                        id="category",
-                    )
-                else:
-                    yield Select([], allow_blank=True, id="category", disabled=True)
-                yield Label("Tanggal jatuh tempo  (1-31)")
-                yield Input(value="1", id="due-day")
-                yield Label("Akun default")
+        with VerticalScroll(id="form-scroll"), Vertical(id="form-box"):
+            yield Label("Nama tagihan  (contoh: Sewa Kos)")
+            yield Input(id="name")
+            yield Label("Nominal  (contoh: 850rb)")
+            yield Input(id="amount")
+            yield Label("Kategori pengeluaran")
+            if cat_options:
                 yield Select(
-                    acc_options,
-                    value=0,
+                    cat_options,
+                    value=cat_options[0][1],
                     allow_blank=False,
-                    id="default-account",
+                    id="category",
                 )
-                yield Label(missing_msg, id="error", markup=False)
-                with Horizontal(id="buttons"):
-                    yield LabelButton(
-                        "Simpan", id="save", disabled=not self._can_submit
-                    )
-                    yield LabelButton("Batal", id="cancel")
+            else:
+                yield Select([], allow_blank=True, id="category", disabled=True)
+            yield Label("Tanggal jatuh tempo  (1-31)")
+            yield Input(value="1", id="due-day")
+            yield Label("Akun default")
+            yield Select(
+                acc_options,
+                value=0,
+                allow_blank=False,
+                id="default-account",
+            )
+            yield Label(missing_msg, id="error", markup=False)
+            with Horizontal(id="buttons"):
+                yield LabelButton("Simpan", id="save", disabled=not self._can_submit)
+                yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter jatuh tempo: simpan · esc batal · q keluar", id="hint")
 
     def on_mount(self) -> None:
@@ -152,30 +147,27 @@ class PayBillScreen(Screen[Transaction | None]):
         )
 
         yield Static(f"Bayar Tagihan: {self._bill.name}", id="title")
-        with VerticalScroll(id="form-scroll"):
-            with Vertical(id="form-box"):
-                yield Label("Nominal")
-                yield Input(value=str(self._bill.amount), id="amount")
-                yield Label("Akun pembayaran")
-                if acc_options:
-                    yield Select(
-                        acc_options,
-                        value=default_acc_id,
-                        allow_blank=False,
-                        id="account",
-                    )
-                else:
-                    yield Select([], allow_blank=True, id="account", disabled=True)
-                yield Label("Catatan")
-                yield Input(value=f"Bayar {self._bill.name}", id="note")
-                yield Label("Tanggal")
-                yield Input(value=self._service.today().isoformat(), id="tx-date")
-                yield Label(missing_msg, id="error", markup=False)
-                with Horizontal(id="buttons"):
-                    yield LabelButton(
-                        "Bayar", id="save", disabled=not self._can_submit
-                    )
-                    yield LabelButton("Batal", id="cancel")
+        with VerticalScroll(id="form-scroll"), Vertical(id="form-box"):
+            yield Label("Nominal")
+            yield Input(value=str(self._bill.amount), id="amount")
+            yield Label("Akun pembayaran")
+            if acc_options:
+                yield Select(
+                    acc_options,
+                    value=default_acc_id,
+                    allow_blank=False,
+                    id="account",
+                )
+            else:
+                yield Select([], allow_blank=True, id="account", disabled=True)
+            yield Label("Catatan")
+            yield Input(value=f"Bayar {self._bill.name}", id="note")
+            yield Label("Tanggal")
+            yield Input(value=self._service.today().isoformat(), id="tx-date")
+            yield Label(missing_msg, id="error", markup=False)
+            with Horizontal(id="buttons"):
+                yield LabelButton("Bayar", id="save", disabled=not self._can_submit)
+                yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter tanggal: bayar · esc batal · q keluar", id="hint")
 
     def on_mount(self) -> None:
@@ -254,9 +246,7 @@ class BillsScreen(NgkosBaseScreen):
 
     def on_mount(self) -> None:
         table = self.query_one(DataTable)
-        table.add_columns(
-            "Nama", "Jatuh Tempo", "Kategori", "Akun Default", "Nominal", "Status"
-        )
+        table.add_columns("Nama", "Jatuh Tempo", "Kategori", "Akun Default", "Nominal", "Status")
         self.refresh_view()
         table.focus()
 
@@ -349,9 +339,7 @@ class BillsScreen(NgkosBaseScreen):
             return
         bill = self.service.resolve_bill(bill_id)
         if not bill.is_active:
-            self.notify(
-                f"Tagihan '{bill.name}' sedang nonaktif.", severity="warning"
-            )
+            self.notify(f"Tagihan '{bill.name}' sedang nonaktif.", severity="warning")
             return
 
         def on_paid(tx: Transaction | None) -> None:
@@ -359,9 +347,7 @@ class BillsScreen(NgkosBaseScreen):
                 return
             self.ngkos.active_month = start_of_month(tx.transaction_date)
             self.refresh_view()
-            self.notify(
-                f"Tagihan dibayar: {tx.note} {format_rupiah(tx.amount)}"
-            )
+            self.notify(f"Tagihan dibayar: {tx.note} {format_rupiah(tx.amount)}")
 
         self.app.push_screen(PayBillScreen(self.service, bill), on_paid)
 
