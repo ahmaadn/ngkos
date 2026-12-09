@@ -1,0 +1,214 @@
+/transactions:
+  get:
+    tags: [Transactions]
+    operationId: listTransactions
+    summary: List and filter transactions
+    description: |
+      Returns enriched transactions (`TransactionDetail`) sorted by `transaction_date DESC, id DESC`.
+      Supports filtering by month, date range, text search, type, account, and category.
+    parameters:
+      - $ref: "../components/parameters/pagination.yaml#/TxMonthQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxDateFromQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxDateToQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxSearchQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxTypeQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxAccountIdQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxCategoryIdQuery"
+      - name: category_ids
+        in: query
+        description: Optional multi-category ID filter (e.g. when matching a shared name across income/expense).
+        required: false
+        style: form
+        explode: true
+        schema:
+          type: array
+          items:
+            type: integer
+            format: int64
+      - $ref: "../components/parameters/pagination.yaml#/TxLimitQuery"
+      - $ref: "../components/parameters/pagination.yaml#/OffsetQuery"
+    responses:
+      "200":
+        description: Filtered transaction list.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/transaction.yaml#/TransactionListResponse"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  post:
+    tags: [Transactions]
+    operationId: createTransaction
+    summary: Record a new transaction
+    description: |
+      Records an `income`, `expense`, or `transfer` transaction.
+      Invariants:
+      - `transfer`: requires `to_account_id` (`!= account_id`); `category_id` and `recurring_bill_id` must be `null`.
+      - `income` / `expense`: requires `category_id` matching transaction `type`; `to_account_id` must be `null`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/transaction.yaml#/CreateTransactionInput"
+          examples:
+            expense:
+              summary: Expense transaction
+              value:
+                type: expense
+                amount: 25000
+                account_id: 1
+                to_account_id: null
+                category_id: 2
+                recurring_bill_id: null
+                note: Nasi padang siang
+                transaction_date: "2026-12-09"
+            transfer:
+              summary: Account transfer
+              value:
+                type: transfer
+                amount: 200000
+                account_id: 2
+                to_account_id: 3
+                category_id: null
+                recurring_bill_id: null
+                note: Top up GoPay
+                transaction_date: "2026-12-09"
+    responses:
+      "201":
+        description: Transaction recorded.
+        headers:
+          Location:
+            description: URI of the newly created transaction.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/transaction.yaml#/TransactionDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/transactions/export:
+  get:
+    tags: [Transactions]
+    operationId: exportTransactions
+    summary: Export filtered transactions as CSV, JSON, or XLSX
+    description: |
+      Exports matching transactions in `csv`, `json`, or `xlsx` format.
+      Note: `month` and `date_from`/`date_to` cannot be combined simultaneously.
+      Primarily used by `apps/cli` `export` (especially binary `.xlsx` generation) and
+      optionally by `apps/web`.
+    parameters:
+      - name: format
+        in: query
+        description: Export output format.
+        required: false
+        schema:
+          $ref: "../components/schemas/common.yaml#/ExportFormat"
+          default: csv
+      - $ref: "../components/parameters/pagination.yaml#/TxMonthQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxDateFromQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxDateToQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxSearchQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxTypeQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxAccountIdQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxCategoryIdQuery"
+      - $ref: "../components/parameters/pagination.yaml#/TxLimitQuery"
+    responses:
+      "200":
+        description: Exported transactions payload.
+        content:
+          text/csv:
+            schema:
+              type: string
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "../components/schemas/transaction.yaml#/TransactionExportRow"
+          application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+            schema:
+              type: string
+              format: binary
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/transactions/{transactionId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/TransactionIdPath"
+
+  get:
+    tags: [Transactions]
+    operationId: getTransactionById
+    summary: Get a transaction by ID
+    responses:
+      "200":
+        description: Transaction details.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/transaction.yaml#/TransactionDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  patch:
+    tags: [Transactions]
+    operationId: updateTransaction
+    summary: Partially update a transaction
+    description: Updates one or more fields of a transaction while re-validating schema invariants.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/transaction.yaml#/UpdateTransactionInput"
+    responses:
+      "200":
+        description: Transaction updated.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/transaction.yaml#/TransactionDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  delete:
+    tags: [Transactions]
+    operationId: deleteTransaction
+    summary: Delete a transaction
+    description: Deletes a transaction and clears `transaction_id = null` on any linked purchase plan.
+    responses:
+      "204":
+        description: Transaction deleted.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

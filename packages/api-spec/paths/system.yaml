@@ -1,0 +1,108 @@
+/health:
+  get:
+    tags: [System]
+    operationId: getHealth
+    summary: Service health and schema version
+    description: Returns server liveness and supported ngkos database schema version.
+    security: []
+    responses:
+      "200":
+        description: Service is healthy.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/common.yaml#/HealthStatus"
+            example:
+              status: ok
+              api_version: "1.0.0"
+              schema_version: 2
+
+/system/snapshot:
+  get:
+    tags: [System]
+    operationId: exportSnapshot
+    summary: Export full database JSON snapshot
+    description: |
+      Exports the entire user dataset (`accounts`, `categories`, `transactions`,
+      `budgets`, `recurring_bills`, `plan_groups`, `plans`, `plan_links`, and `counters`)
+      for backup or migration. Used by `apps/web` Settings backup export and usable by
+      `apps/cli` for sync.
+    responses:
+      "200":
+        description: Full database snapshot.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/snapshot.yaml#/NgkosDatabaseSnapshot"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/system/snapshot/import:
+  post:
+    tags: [System]
+    operationId: importSnapshot
+    summary: Import and restore a full database JSON snapshot
+    description: |
+      Validates all entity arrays, invariants, and foreign-key relationships in the
+      uploaded snapshot and atomically replaces the user's current store. Used by
+      `apps/web` Settings backup restore.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/snapshot.yaml#/NgkosDatabaseSnapshot"
+    responses:
+      "200":
+        description: Snapshot validated and restored.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/snapshot.yaml#/NgkosDatabaseSnapshot"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/system/reset:
+  post:
+    tags: [System]
+    operationId: resetSystemData
+    summary: Reset all application data
+    description: |
+      Clears all user records across every table.
+      - `mode: "seed"` (default, used by `apps/web`): restores default seed accounts
+        (`Tunai`, `Rekening Utama`, `E-Wallet`), default categories, and the `Umum` plan group.
+      - `mode: "empty"` (used by `apps/cli` `ngkos reset`): truncates all tables without seeding.
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/common.yaml#/SystemResetRequest"
+          examples:
+            seed:
+              summary: Reset to default seed data (Web)
+              value:
+                mode: seed
+            empty:
+              summary: Wipe all tables empty (CLI)
+              value:
+                mode: empty
+    responses:
+      "200":
+        description: Reset completed.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/common.yaml#/SystemResetResponse"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

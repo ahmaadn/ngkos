@@ -1,0 +1,117 @@
+AccountType:
+  type: string
+  enum: [cash, bank, ewallet]
+
+CategoryType:
+  type: string
+  enum: [income, expense]
+
+TransactionType:
+  type: string
+  enum: [income, expense, transfer]
+
+PlanStatus:
+  type: string
+  enum: [planned, bought, skipped]
+
+PlanPriority:
+  type: string
+  enum: [low, medium, high]
+
+ExportFormat:
+  type: string
+  enum: [csv, xlsx, json]
+
+MonthKey:
+  type: string
+  pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+  example: "2026-12"
+
+NullableMonthKey:
+  type: string
+  pattern: '^\d{4}-(0[1-9]|1[0-2])$'
+  nullable: true
+  example: "2026-12"
+
+ErrorDetail:
+  type: object
+  required: [field, reason]
+  properties:
+    field:
+      type: string
+    reason:
+      type: string
+
+ErrorBody:
+  type: object
+  required: [code, message]
+  properties:
+    code:
+      type: string
+      example: VALIDATION_ERROR
+    message:
+      type: string
+      example: Input tidak valid.
+    details:
+      type: array
+      items:
+        $ref: "#/ErrorDetail"
+
+ErrorResponse:
+  type: object
+  required: [error]
+  properties:
+    error:
+      $ref: "#/ErrorBody"
+
+PaginationMeta:
+  type: object
+  required: [total, offset]
+  properties:
+    total:
+      type: integer
+      minimum: 0
+    limit:
+      type: integer
+      nullable: true
+    offset:
+      type: integer
+      minimum: 0
+
+HealthStatus:
+  type: object
+  required: [status, api_version, schema_version]
+  properties:
+    status:
+      type: string
+      enum: [ok]
+    api_version:
+      type: string
+    schema_version:
+      type: integer
+
+SystemResetRequest:
+  type: object
+  properties:
+    mode:
+      type: string
+      enum: [seed, empty]
+      default: seed
+      description: "`seed` restores default master data; `empty` clears all tables."
+
+SystemResetResponse:
+  type: object
+  required: [reset, mode]
+  properties:
+    reset:
+      type: boolean
+      example: true
+    mode:
+      type: string
+      enum: [seed, empty]
+    snapshot:
+      type: object
+      allOf:
+        - $ref: "./snapshot.yaml#/NgkosDatabaseSnapshot"
+      nullable: true
+      description: Present when `mode` is `seed`.

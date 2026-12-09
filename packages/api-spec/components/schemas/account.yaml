@@ -1,0 +1,83 @@
+Account:
+  type: object
+  required: [id, name, type, initial_balance, is_active, created_at]
+  properties:
+    id:
+      type: integer
+      format: int64
+    name:
+      type: string
+    type:
+      $ref: "./common.yaml#/AccountType"
+    initial_balance:
+      type: integer
+      format: int64
+    is_active:
+      type: boolean
+    created_at:
+      type: string
+      format: date-time
+
+AccountBalance:
+  type: object
+  required: [id, name, type, initial_balance, current_balance, is_active]
+  properties:
+    id:
+      type: integer
+      format: int64
+    name:
+      type: string
+    type:
+      $ref: "./common.yaml#/AccountType"
+    initial_balance:
+      type: integer
+      format: int64
+    current_balance:
+      type: integer
+      format: int64
+    is_active:
+      type: boolean
+
+AccountBalancesResponse:
+  type: object
+  required: [accounts, total_balance]
+  properties:
+    accounts:
+      type: array
+      items:
+        $ref: "#/AccountBalance"
+    total_balance:
+      type: integer
+      format: int64
+
+CreateAccountInput:
+  type: object
+  required: [name, type, initial_balance]
+  properties:
+    name:
+      type: string
+      minLength: 1
+    type:
+      $ref: "./common.yaml#/AccountType"
+    initial_balance:
+      type: integer
+      format: int64
+      default: 0
+    is_active:
+      type: boolean
+      default: true
+
+UpdateAccountInput:
+  type: object
+  minProperties: 1
+  properties:
+    name:
+      type: string
+      minLength: 1
+    type:
+      $ref: "./common.yaml#/AccountType"
+    initial_balance:
+      type: integer
+      format: int64
+    is_active:
+      type: boolean

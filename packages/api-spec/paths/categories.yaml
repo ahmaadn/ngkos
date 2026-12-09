@@ -1,0 +1,147 @@
+/categories:
+  get:
+    tags: [Categories]
+    operationId: listCategories
+    summary: List income/expense categories
+    parameters:
+      - name: type
+        in: query
+        description: Filter by category type (`income` or `expense`).
+        required: false
+        schema:
+          $ref: "../components/schemas/common.yaml#/CategoryType"
+      - name: active_only
+        in: query
+        description: Return only active categories when `true`.
+        required: false
+        schema:
+          type: boolean
+          default: false
+    responses:
+      "200":
+        description: Category list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/category.yaml#/Category"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  post:
+    tags: [Categories]
+    operationId: createCategory
+    summary: Create a category
+    description: Creates a new category. `(name, type)` pairs are unique (case-insensitive).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/category.yaml#/CreateCategoryInput"
+          example:
+            name: Kopi & Snack
+            type: expense
+            is_active: true
+    responses:
+      "201":
+        description: Category created.
+        headers:
+          Location:
+            description: URI of the newly created category.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/category.yaml#/Category"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/categories/{categoryId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/CategoryIdPath"
+
+  get:
+    tags: [Categories]
+    operationId: getCategoryById
+    summary: Get a category by ID
+    responses:
+      "200":
+        description: Category details.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/category.yaml#/Category"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  patch:
+    tags: [Categories]
+    operationId: updateCategory
+    summary: Update or toggle a category
+    description: |
+      Partially updates a category (`name`, `type`, `is_active`). Changing `type` is rejected
+      with `409 Conflict` if the category is already referenced by transactions, budgets, or bills.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/category.yaml#/UpdateCategoryInput"
+    responses:
+      "200":
+        description: Category updated.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/category.yaml#/Category"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  delete:
+    tags: [Categories]
+    operationId: deleteCategory
+    summary: Delete a category
+    description: |
+      Deletes a category if unused by transactions or recurring bills.
+      Deletes associated budgets and sets `category_id = null` on plans.
+      Returns `409 Conflict` if referenced by transactions or recurring bills.
+    responses:
+      "204":
+        description: Category deleted.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

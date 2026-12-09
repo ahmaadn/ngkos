@@ -1,0 +1,79 @@
+BadRequestError:
+  description: Malformed request syntax or unreadable JSON body.
+  content:
+    application/json:
+      schema:
+        $ref: "../schemas/common.yaml#/ErrorResponse"
+      example:
+        error:
+          code: BAD_REQUEST
+          message: Request body harus berupa JSON yang valid.
+
+UnauthorizedError:
+  description: Missing, invalid, or expired JWT Bearer token or X-API-Key.
+  content:
+    application/json:
+      schema:
+        $ref: "../schemas/common.yaml#/ErrorResponse"
+      example:
+        error:
+          code: UNAUTHORIZED
+          message: Token JWT atau API key tidak valid atau sudah kedaluwarsa.
+
+ForbiddenError:
+  description: Authenticated credential does not have permission for this action.
+  content:
+    application/json:
+      schema:
+        $ref: "../schemas/common.yaml#/ErrorResponse"
+      example:
+        error:
+          code: FORBIDDEN
+          message: Akses ditolak untuk resource atau aksi ini.
+
+NotFoundError:
+  description: Requested resource was not found.
+  content:
+    application/json:
+      schema:
+        $ref: "../schemas/common.yaml#/ErrorResponse"
+      example:
+        error:
+          code: NOT_FOUND
+          message: Data yang diminta tidak ditemukan.
+
+ConflictError:
+  description: Business state conflict, duplicate record, or resource still in use.
+  content:
+    application/json:
+      schema:
+        $ref: "../schemas/common.yaml#/ErrorResponse"
+      example:
+        error:
+          code: CONFLICT
+          message: Akun 'Tunai' sudah ada.
+
+ValidationError:
+  description: Request payload or query parameters failed domain validation.
+  content:
+    application/json:
+      schema:
+        $ref: "../schemas/common.yaml#/ErrorResponse"
+      example:
+        error:
+          code: VALIDATION_ERROR
+          message: Nominal transaksi harus berupa bilangan bulat lebih dari 0.
+          details:
+            - field: amount
+              reason: must be greater than 0
+
+InternalError:
+  description: Unexpected server or database error.
+  content:
+    application/json:
+      schema:
+        $ref: "../schemas/common.yaml#/ErrorResponse"
+      example:
+        error:
+          code: INTERNAL_ERROR
+          message: Terjadi kesalahan pada server.
