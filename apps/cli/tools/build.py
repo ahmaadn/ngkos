@@ -94,11 +94,13 @@ def build_command(
         cmd.append("--lto=no")
     if is_windows:
         cmd.extend(COMPILER_FLAGS[compiler])
-        cmd.extend((
-            f"--product-name={name}",
-            f"--product-version={version}",
-            f"--file-description={APP_DESCRIPTION}",
-        ))
+        cmd.extend(
+            (
+                f"--product-name={name}",
+                f"--product-version={version}",
+                f"--file-description={APP_DESCRIPTION}",
+            )
+        )
     cmd.append(str(ENTRY))
     return cmd
 
