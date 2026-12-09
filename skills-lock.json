@@ -1,0 +1,47 @@
+{
+  "skills": {
+    "git-commit": {
+      "commit": "a79765242d31b158ce279f11a88f7eb155a52aea",
+      "computedHash": "90716f49501831c6c0679509b295495021eae83923d6a39035ce7c2d9cd2e8f2",
+      "skillPath": "skills/git-commit/SKILL.md",
+      "source": "github/awesome-copilot",
+      "sourceType": "github"
+    },
+    "python-design-patterns": {
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "computedHash": "bb31c26764cb2bf8f19955e1610e8102509cb1569e1575a413ffb3ada23a3c16",
+      "skillPath": "plugins/python-development/skills/python-design-patterns/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "python-error-handling": {
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "computedHash": "1f1da6dd6e89c36d28660728512bcb93b17d4f210ddfa727e1b519147fea20b9",
+      "skillPath": "plugins/python-development/skills/python-error-handling/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "python-project-structure": {
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "computedHash": "b7d35eb6783ddf2a99c130dc570e47341fd78749024382a6f74d146024404918",
+      "skillPath": "plugins/python-development/skills/python-project-structure/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "python-testing-patterns": {
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "computedHash": "8113c05a831d4872c9294b0df26a335c09af423ee2e23d8b9b6817b300d96796",
+      "skillPath": "plugins/python-development/skills/python-testing-patterns/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    },
+    "python-type-safety": {
+      "commit": "31c8c6b062bfdd68486c5af0792d050ea0157213",
+      "computedHash": "f993e4c721397568ebfa3f40693c768470c10bf5966fc0aa071925eaa3b61918",
+      "skillPath": "plugins/python-development/skills/python-type-safety/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
