@@ -26,6 +26,12 @@ fmt:
     uv --directory {{cli_dir}} run ruff format .
     uv --directory {{cli_dir}} run ruff check --fix .
 
+hooks-install:
+    uv --directory {{cli_dir}} run pre-commit install
+
+hooks:
+    uv --directory {{cli_dir}} run pre-commit run --all-files
+
 build-cli *args:
     uv --directory {{cli_dir}} run python tools/build.py {{args}}
 

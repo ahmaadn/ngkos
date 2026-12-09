@@ -1,7 +1,7 @@
 CLI := uv --directory apps/cli
 
 .DEFAULT_GOAL := help
-.PHONY: help sync cli tui test lint fmt build-cli clean
+.PHONY: help sync cli tui test lint fmt hooks-install hooks build-cli clean
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -27,6 +27,12 @@ lint:
 fmt:
 	$(CLI) run ruff format .
 	$(CLI) run ruff check --fix .
+
+hooks-install:
+	$(CLI) run pre-commit install
+
+hooks:
+	$(CLI) run pre-commit run --all-files
 
 build-cli:
 	$(CLI) run python tools/build.py $(ARGS)

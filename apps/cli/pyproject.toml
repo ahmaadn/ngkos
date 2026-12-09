@@ -23,7 +23,7 @@ packages = ["src/ngkos_cli"]
 
 [dependency-groups]
 dev = [
-    "pytest", "pytest-cov", "ruff", "pyright", "nuitka"
+    "pytest", "pytest-cov", "ruff", "pyright", "nuitka", "pre-commit"
 ]
 
 [tool.ruff]
