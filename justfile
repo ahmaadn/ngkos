@@ -14,6 +14,12 @@ cli *args:
 tui:
     uv --directory {{cli_dir}} run ngkos tui
 
+seed-demo *args:
+    uv --directory {{cli_dir}} run python tools/seed_demo.py --reset {{args}}
+
+tui-demo: seed-demo
+    uv --directory {{cli_dir}} run ngkos --db .tmp/demo.db tui
+
 test:
     uv --directory {{cli_dir}} run pytest
 

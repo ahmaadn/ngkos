@@ -1,7 +1,7 @@
 CLI := uv --directory apps/cli
 
 .DEFAULT_GOAL := help
-.PHONY: help sync cli tui test lint fmt hooks-install hooks build-cli clean
+.PHONY: help sync cli tui seed-demo tui-demo test lint fmt hooks-install hooks build-cli clean
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -15,6 +15,12 @@ cli:
 
 tui:
 	$(CLI) run ngkos tui
+
+seed-demo:
+	$(CLI) run python tools/seed_demo.py --reset $(ARGS)
+
+tui-demo: seed-demo
+	$(CLI) run ngkos --db .tmp/demo.db tui
 
 test:
 	$(CLI) run pytest
