@@ -5,3 +5,5 @@
 .ruff_cache/
 compilation-report.xml
 .tmp
+**/node_modules/
+**/dist/
