@@ -1,0 +1,120 @@
+@import "tailwindcss";
+@import "@heroui/styles";
+
+@layer theme {
+  :root,
+  :host {
+    --font-sans: "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI",
+      sans-serif;
+    --font-heading: "Manrope", "Outfit", -apple-system, BlinkMacSystemFont,
+      "Segoe UI", sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+      Consolas, monospace;
+    --radius: 0.25rem;
+    --field-radius: 0.5rem;
+  }
+
+  /* Base Zinc + Theme Yellow (Light) */
+  :root,
+  .light,
+  [data-theme="light"] {
+    --background: oklch(0.985 0.002 285.82);
+    --foreground: oklch(0.21 0.006 285.89);
+
+    --surface: oklch(1 0 0);
+    --surface-foreground: oklch(0.21 0.006 285.89);
+    --surface-secondary: oklch(0.967 0.002 286.38);
+    --surface-secondary-foreground: oklch(0.21 0.006 285.89);
+    --surface-tertiary: oklch(0.945 0.003 286.38);
+    --surface-tertiary-foreground: oklch(0.21 0.006 285.89);
+
+    --muted: oklch(0.552 0.014 285.94);
+    --default: oklch(0.94 0.003 286.38);
+    --default-foreground: oklch(0.21 0.006 285.89);
+
+    --accent: oklch(0.84 0.175 88);
+    --accent-foreground: oklch(0.21 0.006 285.89);
+    --accent-soft: color-mix(in oklab, var(--accent) 18%, transparent);
+    --accent-soft-foreground: oklch(0.42 0.105 78);
+    --accent-soft-hover: color-mix(in oklab, var(--accent) 26%, transparent);
+
+    --border: oklch(0.90 0.004 286.32);
+    --separator: oklch(0.92 0.004 286.32);
+    --focus: oklch(0.75 0.16 84);
+    --link: oklch(0.48 0.12 80);
+  }
+
+  /* Base Zinc + Theme Yellow (Dark) */
+  .dark,
+  [data-theme="dark"] {
+    --background: oklch(0.141 0.005 285.82);
+    --foreground: oklch(0.985 0.002 285.82);
+
+    --surface: oklch(0.21 0.006 285.89);
+    --surface-foreground: oklch(0.985 0.002 285.82);
+    --surface-secondary: oklch(0.255 0.006 286.03);
+    --surface-secondary-foreground: oklch(0.985 0.002 285.82);
+    --surface-tertiary: oklch(0.295 0.006 286.03);
+    --surface-tertiary-foreground: oklch(0.985 0.002 285.82);
+
+    --muted: oklch(0.705 0.015 286.07);
+    --default: oklch(0.274 0.006 286.03);
+    --default-foreground: oklch(0.985 0.002 285.82);
+
+    --accent: oklch(0.84 0.175 88);
+    --accent-foreground: oklch(0.18 0.006 285.89);
+    --accent-soft: color-mix(in oklab, var(--accent) 16%, transparent);
+    --accent-soft-foreground: oklch(0.88 0.14 90);
+    --accent-soft-hover: color-mix(in oklab, var(--accent) 24%, transparent);
+
+    --border: oklch(0.285 0.006 286.03);
+    --separator: oklch(0.255 0.006 286.03);
+    --focus: var(--accent);
+    --link: oklch(0.86 0.16 90);
+  }
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  .card__title,
+  .modal__heading,
+  .alert-dialog__heading,
+  .drawer__heading {
+    font-family: var(--font-heading);
+  }
+}
+
+@layer components {
+  .tabs__tab,
+  .tabs__indicator {
+    border-radius: calc(var(--radius) * 1.5);
+  }
+
+  .button {
+    border-radius: var(--field-radius);
+  }
+
+  .button-group--horizontal > .button:first-child {
+    border-start-start-radius: var(--field-radius);
+    border-end-start-radius: var(--field-radius);
+  }
+
+  .button-group--horizontal > .button:last-child {
+    border-start-end-radius: var(--field-radius);
+    border-end-end-radius: var(--field-radius);
+  }
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
