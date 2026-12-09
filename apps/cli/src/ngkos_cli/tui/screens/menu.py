@@ -1,29 +1,68 @@
-"""Minimalist main menu screen."""
+"""Main dashboard menu screen with grouped navigation and live monthly overview."""
 
 from __future__ import annotations
 
+from rich.console import Group
+from rich.table import Table
 from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
-from textual.containers import Vertical
+from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.events import Resize
 from textual.widgets import Button, Static
 
 from ngkos_cli.config import TransactionType
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
+from ngkos_cli.tui.widgets.expense_sparkline import ExpenseSparkline
 from ngkos_cli.tui.widgets.label_button import LabelButton
 from ngkos_cli.utils.dates import month_name
-from ngkos_cli.utils.formatting import format_rupiah
+from ngkos_cli.utils.formatting import format_rupiah, format_signed_rupiah
 
 
 class MenuScreen(NgkosBaseScreen):
-    """Main vertical navigation menu screen."""
+    """Main vertical navigation menu screen with live financial overview."""
 
     CSS = """
     MenuScreen #title {
         margin-bottom: 0;
+        color: $accent;
     }
-    LabelButton.menu {
+    MenuScreen #menu-layout {
+        height: 1fr;
+    }
+    MenuScreen #menu {
+        width: 36;
+        max-width: 100%;
+        height: 1fr;
+        padding: 1 2;
+        background: $surface;
+        border: round $surface-lighten-1;
+        overflow-y: auto;
+    }
+    MenuScreen .menu-section {
+        color: $text-muted;
+        text-style: bold;
+        height: auto;
+        margin-top: 1;
+        margin-bottom: 0;
+    }
+    MenuScreen .menu-section.first {
+        margin-top: 0;
+    }
+    MenuScreen LabelButton.menu {
         width: 100%;
+    }
+    MenuScreen #overview-panel {
+        width: 1fr;
+        height: 1fr;
+        margin-left: 2;
+        overflow-y: auto;
+    }
+    MenuScreen #overview-accounts, MenuScreen #overview-status {
+        height: auto;
+    }
+    MenuScreen #overview-sparkline {
+        margin-top: 1;
     }
     """
 
@@ -47,38 +86,143 @@ class MenuScreen(NgkosBaseScreen):
     def compose(self) -> ComposeResult:
         yield Static("ngkos", id="title")
         yield Static(id="subtitle")
-        with Vertical(id="menu"):
-            yield LabelButton("Catat pengeluaran", id="menu-expense", classes="menu")
-            yield LabelButton("Catat pemasukan", id="menu-income", classes="menu")
-            yield LabelButton("Catat transfer", id="menu-transfer", classes="menu")
-            yield LabelButton("Ringkasan & saldo", id="menu-summary", classes="menu")
-            yield LabelButton("Transaksi", id="menu-transactions", classes="menu")
-            yield LabelButton("Anggaran bulanan", id="menu-budgets", classes="menu")
-            yield LabelButton("Tagihan rutin", id="menu-bills", classes="menu")
-            yield LabelButton("Rencana pembelian", id="menu-plans", classes="menu")
-            yield LabelButton("Akun", id="menu-accounts", classes="menu")
-            yield LabelButton("Kategori", id="menu-categories", classes="menu")
-            yield LabelButton("Ekspor data", id="menu-export", classes="menu")
-            yield LabelButton("Pengaturan", id="menu-settings", classes="menu")
-            yield LabelButton("Keluar", id="menu-quit", classes="menu")
-        yield Static("↑↓ pilih · enter buka · q keluar", id="hint")
+        with Horizontal(id="menu-layout"):
+            with Vertical(id="menu"):
+                yield Static("CATAT", classes="menu-section first")
+                yield LabelButton(
+                    r"\[a] Catat pengeluaran", id="menu-expense", classes="menu primary"
+                )
+                yield LabelButton(r"\[i] Catat pemasukan", id="menu-income", classes="menu")
+                yield LabelButton(r"\[f] Catat transfer", id="menu-transfer", classes="menu")
+
+                yield Static("PANTAU", classes="menu-section")
+                yield LabelButton(r"\[r] Ringkasan & saldo", id="menu-summary", classes="menu")
+                yield LabelButton(r"\[t] Transaksi", id="menu-transactions", classes="menu")
+
+                yield Static("KELOLA", classes="menu-section")
+                yield LabelButton(r"\[b] Anggaran bulanan", id="menu-budgets", classes="menu")
+                yield LabelButton(r"\[g] Tagihan rutin", id="menu-bills", classes="menu")
+                yield LabelButton(r"\[p] Rencana pembelian", id="menu-plans", classes="menu")
+                yield LabelButton(r"\[k] Akun", id="menu-accounts", classes="menu")
+                yield LabelButton(r"\[c] Kategori", id="menu-categories", classes="menu")
+
+                yield Static("SISTEM", classes="menu-section")
+                yield LabelButton(r"\[x] Ekspor data", id="menu-export", classes="menu")
+                yield LabelButton(r"\[s] Pengaturan", id="menu-settings", classes="menu")
+                yield LabelButton(r"\[q] Keluar", id="menu-quit", classes="menu danger")
+
+            with VerticalScroll(id="overview-panel"):
+                with Vertical(classes="card"):
+                    yield Static("Ringkasan Bulan Ini", classes="section-title")
+                    yield Static(id="overview-cashflow")
+                    yield ExpenseSparkline(compact=True, id="overview-sparkline")
+                with Vertical(classes="card"):
+                    yield Static("Saldo Akun", classes="section-title")
+                    yield Static(id="overview-accounts")
+                with Vertical(classes="card"):
+                    yield Static("Tagihan & Rencana", classes="section-title")
+                    yield Static(id="overview-status")
+
+        yield Static("↑↓ pilih · enter buka · huruf pintas · q keluar", id="hint")
 
     def on_mount(self) -> None:
         self.refresh_view()
         self.query_one("#menu-expense", LabelButton).focus()
 
+    def on_resize(self, event: Resize) -> None:
+        self.query_one("#overview-panel").display = event.size.width >= 80
+
     def on_screen_resume(self) -> None:
         self.refresh_view()
 
     def refresh_view(self) -> None:
-        """Refresh active month and live total balance in the subtitle."""
+        """Refresh active month, live total balance, and overview cards."""
         month = self.ngkos.active_month
+        summary = self.service.get_monthly_summary(month)
         total_balance = self.service.get_total_balance()
         theme = self.active_theme
-        balance_color = (theme.success or "green") if total_balance >= 0 else (theme.error or "red")
+        success = theme.success or "green"
+        error = theme.error or "red"
+        warning = theme.warning or "yellow"
+        muted = theme.variables.get("text-muted", "dim")
+
+        balance_color = success if total_balance >= 0 else error
         subtitle = Text(f"{month_name(month)} · total saldo ")
         subtitle.append(format_rupiah(total_balance), style=f"bold {balance_color}")
         self.query_one("#subtitle", Static).update(subtitle)
+
+        cashflow = Table.grid(padding=(0, 3))
+        cashflow.add_column()
+        cashflow.add_column(justify="right")
+        cashflow.add_row("Saldo awal bulan", format_rupiah(summary.opening_balance))
+        cashflow.add_row(
+            Text("Pemasukan", style=success),
+            Text(format_rupiah(summary.total_income), style=success),
+        )
+        cashflow.add_row(
+            Text("Pengeluaran", style=error),
+            Text(format_rupiah(summary.total_expense), style=error),
+        )
+        net_style = success if summary.net_cashflow >= 0 else error
+        cashflow.add_row(
+            "Arus kas bersih",
+            Text(
+                format_signed_rupiah(
+                    abs(summary.net_cashflow),
+                    "income" if summary.net_cashflow >= 0 else "expense",
+                ),
+                style=net_style,
+            ),
+        )
+        closing_style = success if summary.closing_balance >= 0 else error
+        cashflow.add_row(
+            Text("Saldo akhir", style="bold"),
+            Text(format_rupiah(summary.closing_balance), style=f"bold {closing_style}"),
+        )
+        self.query_one("#overview-cashflow", Static).update(cashflow)
+        month_transactions = self.service.list_month_transactions(month)
+        self.query_one("#overview-sparkline", ExpenseSparkline).update_from_transactions(
+            month, month_transactions
+        )
+
+        if summary.account_balances:
+            acc_grid = Table.grid(padding=(0, 3))
+            acc_grid.add_column()
+            acc_grid.add_column(justify="right")
+            for item in summary.account_balances[:5]:
+                bal_style = success if item.current_balance >= 0 else error
+                acc_grid.add_row(
+                    item.name, Text(format_rupiah(item.current_balance), style=bal_style)
+                )
+            if len(summary.account_balances) > 5:
+                acc_grid.add_row(
+                    Text(f"+{len(summary.account_balances) - 5} akun lainnya", style=muted),
+                    Text(""),
+                )
+            self.query_one("#overview-accounts", Static).update(acc_grid)
+        else:
+            self.query_one("#overview-accounts", Static).update(
+                Text("Belum ada akun aktif. Tekan [k] untuk menambah.", style=muted)
+            )
+
+        bill_statuses = self.service.list_recurring_bills(month, include_inactive=False)
+        unpaid_count = sum(1 for item in bill_statuses if not item.is_paid)
+        planned_items = self.service.list_plans(status="planned", include_archived_groups=False)
+
+        status_lines: list[Text] = []
+        if not bill_statuses:
+            status_lines.append(Text("Tagihan rutin: belum ada", style=muted))
+        elif unpaid_count > 0:
+            line = Text("Tagihan belum dibayar: ")
+            line.append(f"{unpaid_count}", style=f"bold {warning}")
+            status_lines.append(line)
+        else:
+            status_lines.append(Text("Tagihan bulan ini: semua lunas", style=success))
+
+        plan_line = Text("Rencana pembelian aktif: ")
+        plan_line.append(str(len(planned_items)), style="bold" if planned_items else muted)
+        status_lines.append(plan_line)
+        self.query_one("#overview-status", Static).update(Group(*status_lines))
 
     def action_focus_next(self) -> None:
         self.focus_next()

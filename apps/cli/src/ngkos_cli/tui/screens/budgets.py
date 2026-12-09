@@ -18,6 +18,7 @@ from ngkos_cli.services.transactions import ServiceNgkos
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
 from ngkos_cli.tui.screens.confirm import ConfirmModal
 from ngkos_cli.tui.widgets.label_button import LabelButton
+from ngkos_cli.tui.widgets.month_nav import MonthNav
 from ngkos_cli.utils.dates import format_month_key, month_name, shift_month, start_of_month
 from ngkos_cli.utils.formatting import format_rupiah
 
@@ -63,7 +64,9 @@ class BudgetFormScreen(Screen[BudgetStatus | None]):
             yield Input(value=format_month_key(self._active_month), id="month")
             yield Label(missing_msg, id="error", markup=False)
             with Horizontal(id="buttons"):
-                yield LabelButton("Simpan", id="save", disabled=not self._can_submit)
+                yield LabelButton(
+                    "Simpan", id="save", classes="primary", disabled=not self._can_submit
+                )
                 yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter bulan: simpan · esc batal · q keluar", id="hint")
 
@@ -119,16 +122,12 @@ class BudgetsScreen(NgkosBaseScreen):
     def compose(self) -> ComposeResult:
         with Vertical(id="content"):
             yield Static("Anggaran Bulanan", id="title")
-            with Horizontal(id="month-nav"):
-                yield LabelButton("‹", id="prev-month")
-                yield Static(id="month-label")
-                yield LabelButton("›", id="next-month")
-                yield LabelButton("Bulan ini", id="current-month")
+            yield MonthNav()
             yield Static(id="empty")
             yield DataTable(id="table", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="actions"):
-                yield LabelButton("Atur anggaran", id="add-budget")
-                yield LabelButton("Hapus", id="delete-budget")
+                yield LabelButton("Atur anggaran", id="add-budget", classes="primary")
+                yield LabelButton("Hapus", id="delete-budget", classes="danger")
                 yield LabelButton("Kembali", id="back")
         yield Static("a atur · d hapus · b/n/t bulan · esc kembali · q keluar", id="hint")
 
@@ -138,16 +137,17 @@ class BudgetsScreen(NgkosBaseScreen):
         self.refresh_view()
         table.focus()
 
+    def on_month_nav_month_changed(self, event: MonthNav.MonthChanged) -> None:
+        event.stop()
+        if event.offset is None:
+            self.action_current_month()
+        else:
+            self.action_shift_month(event.offset)
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
         btn_id = event.button.id
-        if btn_id == "prev-month":
-            self.action_shift_month(-1)
-        elif btn_id == "next-month":
-            self.action_shift_month(1)
-        elif btn_id == "current-month":
-            self.action_current_month()
-        elif btn_id == "add-budget":
+        if btn_id == "add-budget":
             self.action_add_budget()
         elif btn_id == "delete-budget":
             self.action_delete_budget()
@@ -161,7 +161,7 @@ class BudgetsScreen(NgkosBaseScreen):
         table = self.query_one(DataTable)
         old_row = table.cursor_row
         table.clear()
-        self.query_one("#month-label", Static).update(month_name(month))
+        self.query_one(MonthNav).set_month(month)
 
         theme = self.active_theme
         success = theme.success or "green"

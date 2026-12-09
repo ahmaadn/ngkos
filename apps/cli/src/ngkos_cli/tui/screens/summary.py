@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from rich.console import Group
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
-from textual.widgets import Button, Static
+from textual.widgets import Static
 
 from ngkos_cli.cli.render import (
     render_account_balances,
@@ -15,12 +16,28 @@ from ngkos_cli.cli.render import (
     render_monthly_summary,
 )
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
-from ngkos_cli.tui.widgets.label_button import LabelButton
+from ngkos_cli.tui.widgets.expense_sparkline import ExpenseSparkline
+from ngkos_cli.tui.widgets.month_nav import MonthNav
 from ngkos_cli.utils.dates import month_name, shift_month, start_of_month
 
 
 class SummaryScreen(NgkosBaseScreen):
     """Displays account balances, monthly cashflow, category breakdown, and budgets."""
+
+    CSS = """
+    SummaryScreen #summary-top {
+        layout: grid;
+        grid-size: 2;
+        grid-columns: 1fr 1fr;
+        grid-gutter: 0 2;
+        height: auto;
+        margin-bottom: 1;
+    }
+    SummaryScreen #balances-card, SummaryScreen #cashflow-card {
+        height: 100%;
+        margin-bottom: 0;
+    }
+    """
 
     BINDINGS = [  # noqa: RUF012
         Binding("escape", "back", "Kembali", show=False),
@@ -32,16 +49,25 @@ class SummaryScreen(NgkosBaseScreen):
     def compose(self) -> ComposeResult:
         with Vertical(id="content"):
             yield Static("Ringkasan & Saldo", id="title")
-            with Horizontal(id="month-nav"):
-                yield LabelButton("‹", id="prev-month")
-                yield Static(id="month-label")
-                yield LabelButton("›", id="next-month")
-                yield LabelButton("Bulan ini", id="current-month")
+            yield MonthNav()
+            yield Static(id="empty")
             with VerticalScroll(id="scroll"):
-                yield Static(id="account-balances")
-                yield Static(id="summary")
-                yield Static(id="category-breakdown")
-                yield Static(id="budget-summary")
+                with Horizontal(id="summary-top"):
+                    with Vertical(id="balances-card", classes="card"):
+                        yield Static("Saldo Akun", classes="section-title")
+                        yield Static(id="account-balances")
+                    with Vertical(id="cashflow-card", classes="card"):
+                        yield Static("Arus Kas Bulanan", classes="section-title")
+                        yield Static(id="summary")
+                with Vertical(id="trend-card", classes="card"):
+                    yield Static("Tren Pengeluaran Harian", classes="section-title")
+                    yield ExpenseSparkline(id="expense-sparkline")
+                with Vertical(id="categories-card", classes="card"):
+                    yield Static("Pengeluaran per Kategori", classes="section-title")
+                    yield Static(id="category-breakdown")
+                with Vertical(id="budgets-card", classes="card"):
+                    yield Static("Anggaran Bulanan", classes="section-title")
+                    yield Static(id="budget-summary")
         yield Static("b/n bulan · t bulan ini · esc kembali · q keluar", id="hint")
 
     def on_mount(self) -> None:
@@ -50,14 +76,12 @@ class SummaryScreen(NgkosBaseScreen):
     def on_screen_resume(self) -> None:
         self.refresh_view()
 
-    def on_button_pressed(self, event: Button.Pressed) -> None:
+    def on_month_nav_month_changed(self, event: MonthNav.MonthChanged) -> None:
         event.stop()
-        if event.button.id == "prev-month":
-            self.action_shift_month(-1)
-        elif event.button.id == "next-month":
-            self.action_shift_month(1)
-        elif event.button.id == "current-month":
+        if event.offset is None:
             self.action_current_month()
+        else:
+            self.action_shift_month(event.offset)
 
     def refresh_view(self) -> None:
         """Reload monthly summary, account balances, and category breakdown."""
@@ -69,7 +93,7 @@ class SummaryScreen(NgkosBaseScreen):
         error = theme.error or "red"
         warning = theme.warning or "yellow"
 
-        self.query_one("#month-label", Static).update(month_name(month))
+        self.query_one(MonthNav).set_month(month)
         self.query_one("#account-balances", Static).update(
             render_account_balances(
                 summary.account_balances,
@@ -87,6 +111,19 @@ class SummaryScreen(NgkosBaseScreen):
                 error_color=error,
             )
         )
+        month_transactions = self.service.list_month_transactions(month)
+        empty_widget = self.query_one("#empty", Static)
+        if not month_transactions and not summary.budget_statuses:
+            empty_widget.display = True
+            empty_widget.update(
+                Text(f"Belum ada data transaksi atau anggaran pada {month_name(month)}.")
+            )
+        else:
+            empty_widget.display = False
+
+        self.query_one("#expense-sparkline", ExpenseSparkline).update_from_transactions(
+            month, month_transactions
+        )
         self.query_one("#category-breakdown", Static).update(
             Group(
                 render_category_breakdown(
@@ -96,9 +133,10 @@ class SummaryScreen(NgkosBaseScreen):
                 )
             )
         )
+        budgets_card = self.query_one("#budgets-card", Vertical)
         budget_widget = self.query_one("#budget-summary", Static)
         if summary.budget_statuses:
-            budget_widget.display = True
+            budgets_card.display = True
             budget_widget.update(
                 render_budgets_table(
                     summary.budget_statuses,
@@ -109,7 +147,7 @@ class SummaryScreen(NgkosBaseScreen):
                 )
             )
         else:
-            budget_widget.display = False
+            budgets_card.display = False
 
     def action_shift_month(self, offset: int) -> None:
         self.ngkos.active_month = shift_month(self.ngkos.active_month, offset)

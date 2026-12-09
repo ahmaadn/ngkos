@@ -47,7 +47,7 @@ class CategoryFormScreen(Screen[Category | None]):
             )
             yield Label("", id="error", markup=False)
             with Horizontal(id="buttons"):
-                yield LabelButton("Simpan", id="save")
+                yield LabelButton("Simpan", id="save", classes="primary")
                 yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · esc batal · q keluar", id="hint")
 
@@ -100,7 +100,7 @@ class CategoriesScreen(NgkosBaseScreen):
             yield Static(id="empty")
             yield DataTable(id="table", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="actions"):
-                yield LabelButton("Tambah kategori", id="add-category")
+                yield LabelButton("Tambah kategori", id="add-category", classes="primary")
                 yield LabelButton("Aktif/Nonaktif", id="toggle-category")
                 yield LabelButton("Kembali", id="back")
         yield Static("a tambah · x aktif/nonaktif · esc kembali · q keluar", id="hint")

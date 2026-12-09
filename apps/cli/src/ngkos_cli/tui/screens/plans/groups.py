@@ -59,7 +59,7 @@ class PlanGroupFormScreen(Screen[PlanGroup | None]):
             )
             yield Label("", id="error", markup=False)
             with Horizontal(id="buttons"):
-                yield LabelButton("Simpan", id="save")
+                yield LabelButton("Simpan", id="save", classes="primary")
                 yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter urutan: simpan · esc batal · q keluar", id="hint")
 
@@ -132,11 +132,11 @@ class PlanGroupsScreen(NgkosBaseScreen):
             yield Static(id="empty")
             yield DataTable(id="table", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="actions"):
-                yield LabelButton("Buka grup", id="open-group")
-                yield LabelButton("Tambah grup", id="add-group")
+                yield LabelButton("Buka grup", id="open-group", classes="primary")
+                yield LabelButton("Tambah grup", id="add-group", classes="primary")
                 yield LabelButton("Ubah", id="edit-group")
                 yield LabelButton("Arsip/Aktif", id="archive-group")
-                yield LabelButton("Hapus", id="delete-group")
+                yield LabelButton("Hapus", id="delete-group", classes="danger")
                 yield LabelButton("Kembali", id="back")
         yield Static(
             "enter buka grup · a tambah · e ubah · x arsip · d hapus · esc kembali · q keluar",

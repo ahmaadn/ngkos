@@ -47,7 +47,7 @@ class ExportScreen(NgkosBaseScreen):
             )
             yield Static("", id="status")
             with Horizontal(id="buttons"):
-                yield LabelButton("Ekspor", id="export")
+                yield LabelButton("Ekspor", id="export", classes="primary")
                 yield LabelButton("Kembali", id="back")
         yield Static("enter pada nama file: ekspor · esc kembali · q keluar", id="hint")
 

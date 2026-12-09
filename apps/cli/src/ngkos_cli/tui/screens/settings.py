@@ -33,10 +33,12 @@ class SettingsScreen(NgkosBaseScreen):
             yield Static("Pengaturan", id="title")
             yield Static(id="subtitle")
             with VerticalScroll(id="scroll"):
-                yield Static(id="settings-summary")
+                with Vertical(classes="card"):
+                    yield Static("Ringkasan Data", classes="section-title")
+                    yield Static(id="settings-summary")
                 yield Static("", id="status")
             with Horizontal(id="actions"):
-                yield LabelButton("Reset semua data", id="reset-data")
+                yield LabelButton("Reset semua data", id="reset-data", classes="danger")
                 yield LabelButton("Kembali", id="back")
         yield Static("r reset semua data · esc kembali · q keluar", id="hint")
 

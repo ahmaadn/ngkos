@@ -1,11 +1,17 @@
-"""Flat, borderless, single-line button widget."""
+"""Flat, borderless, single-line button widget with optional semantic variants."""
 
 from textual.geometry import Size
 from textual.widgets import Button
 
 
 class LabelButton(Button):
-    """Flat, borderless, single-line button styled to look like plain text."""
+    """Flat, borderless, single-line button styled to look like clean interactive text.
+
+    Supports optional CSS classes:
+        - ``primary``: Accent-colored action button (e.g., Save, Add).
+        - ``danger``: Destructive action button (e.g., Delete, Reset).
+        - ``chip``: Subtle pill-like surface button for filters and navigation.
+    """
 
     DEFAULT_CSS = """
     LabelButton {
@@ -13,7 +19,7 @@ class LabelButton(Button):
         min-width: 0;
         height: 1;
         min-height: 1;
-        padding: 0;
+        padding: 0 1;
         border: none;
         background: transparent;
         color: $foreground;
@@ -30,7 +36,7 @@ class LabelButton(Button):
     }
     LabelButton:hover, LabelButton.-style-default:hover, LabelButton.-style-flat:hover {
         border: none;
-        background: transparent;
+        background: $panel;
         color: $accent;
     }
     LabelButton:focus, LabelButton.-style-default:focus, LabelButton.-style-flat:focus {
@@ -42,8 +48,34 @@ class LabelButton(Button):
     }
     LabelButton.-active, LabelButton.-style-default.-active, LabelButton.-style-flat.-active {
         border: none;
-        background: transparent;
+        background: $boost;
         tint: transparent;
+        color: $accent;
+        text-style: bold;
+    }
+    LabelButton.primary, LabelButton.primary.-style-default {
+        color: $accent;
+        text-style: bold;
+    }
+    LabelButton.primary:hover, LabelButton.primary:focus {
+        background: $boost;
+        color: $accent;
+        text-style: bold;
+    }
+    LabelButton.danger, LabelButton.danger.-style-default {
+        color: $error;
+    }
+    LabelButton.danger:hover, LabelButton.danger:focus {
+        background: $boost;
+        color: $error;
+        text-style: bold;
+    }
+    LabelButton.chip, LabelButton.chip.-style-default {
+        background: $surface;
+        color: $text-muted;
+    }
+    LabelButton.chip:hover, LabelButton.chip:focus {
+        background: $boost;
         color: $accent;
         text-style: bold;
     }

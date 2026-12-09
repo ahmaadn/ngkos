@@ -27,7 +27,7 @@ class ConfirmModal(ModalScreen[bool]):
         max-height: 100%;
         height: auto;
         padding: 1 2;
-        border: none;
+        border: round $error;
         background: $surface;
         overflow-y: auto;
     }
@@ -56,7 +56,7 @@ class ConfirmModal(ModalScreen[bool]):
         with Vertical(id="dialog"):
             yield Static(Text(self._prompt_message), id="message")
             with Horizontal(id="buttons"):
-                yield LabelButton(self._confirm_label, id="confirm-yes")
+                yield LabelButton(self._confirm_label, id="confirm-yes", classes="danger")
                 yield LabelButton(messages.ACTION_CANCEL, id="confirm-no")
             yield Static(messages.CONFIRM_HINT, id="hint")
 

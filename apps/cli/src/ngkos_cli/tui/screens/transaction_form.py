@@ -150,7 +150,9 @@ class TransactionFormScreen(Screen[Transaction | None]):
             )
             yield Label(missing_prereq, id="error", markup=False)
             with Horizontal(id="buttons"):
-                yield LabelButton("Simpan", id="save", disabled=not self._can_submit)
+                yield LabelButton(
+                    "Simpan", id="save", classes="primary", disabled=not self._can_submit
+                )
                 yield LabelButton("Batal", id="cancel")
 
         yield Static(

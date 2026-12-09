@@ -14,7 +14,8 @@ from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.services.transactions import ServiceNgkos
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
 from ngkos_cli.tui.widgets.label_button import LabelButton
-from ngkos_cli.utils.dates import month_name, shift_month, start_of_month
+from ngkos_cli.tui.widgets.month_nav import MonthNav
+from ngkos_cli.utils.dates import shift_month, start_of_month
 from ngkos_cli.utils.formatting import format_rupiah
 
 
@@ -70,7 +71,9 @@ class BillFormScreen(Screen[RecurringBill | None]):
             )
             yield Label(missing_msg, id="error", markup=False)
             with Horizontal(id="buttons"):
-                yield LabelButton("Simpan", id="save", disabled=not self._can_submit)
+                yield LabelButton(
+                    "Simpan", id="save", classes="primary", disabled=not self._can_submit
+                )
                 yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter jatuh tempo: simpan · esc batal · q keluar", id="hint")
 
@@ -227,15 +230,11 @@ class BillsScreen(NgkosBaseScreen):
     def compose(self) -> ComposeResult:
         with Vertical(id="content"):
             yield Static("Tagihan Rutin", id="title")
-            with Horizontal(id="month-nav"):
-                yield LabelButton("‹", id="prev-month")
-                yield Static(id="month-label")
-                yield LabelButton("›", id="next-month")
-                yield LabelButton("Bulan ini", id="current-month")
+            yield MonthNav()
             yield Static(id="empty")
             yield DataTable(id="table", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="actions"):
-                yield LabelButton("Bayar", id="pay-bill")
+                yield LabelButton("Bayar", id="pay-bill", classes="primary")
                 yield LabelButton("Tambah", id="add-bill")
                 yield LabelButton("Aktif/Nonaktif", id="toggle-bill")
                 yield LabelButton("Kembali", id="back")
@@ -250,16 +249,17 @@ class BillsScreen(NgkosBaseScreen):
         self.refresh_view()
         table.focus()
 
+    def on_month_nav_month_changed(self, event: MonthNav.MonthChanged) -> None:
+        event.stop()
+        if event.offset is None:
+            self.action_current_month()
+        else:
+            self.action_shift_month(event.offset)
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
         btn_id = event.button.id
-        if btn_id == "prev-month":
-            self.action_shift_month(-1)
-        elif btn_id == "next-month":
-            self.action_shift_month(1)
-        elif btn_id == "current-month":
-            self.action_current_month()
-        elif btn_id == "pay-bill":
+        if btn_id == "pay-bill":
             self.action_pay_bill()
         elif btn_id == "add-bill":
             self.action_add_bill()
@@ -275,7 +275,7 @@ class BillsScreen(NgkosBaseScreen):
         table = self.query_one(DataTable)
         old_row = table.cursor_row
         table.clear()
-        self.query_one("#month-label", Static).update(month_name(month))
+        self.query_one(MonthNav).set_month(month)
 
         theme = self.active_theme
         success = theme.success or "green"

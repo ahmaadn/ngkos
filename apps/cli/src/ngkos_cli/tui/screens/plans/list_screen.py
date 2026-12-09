@@ -62,9 +62,9 @@ class PlansScreen(NgkosBaseScreen):
             yield Static("Rencana Pembelian", id="title")
             yield Static(id="subtitle")
             with Horizontal(id="filter-bar"):
-                yield LabelButton("Grup: Semua (g)", id="cycle-group")
-                yield LabelButton("Status: Rencana (s)", id="cycle-status")
-                yield LabelButton("Kelola grup (G)", id="open-groups")
+                yield LabelButton("Grup: Semua (g)", id="cycle-group", classes="chip")
+                yield LabelButton("Status: Rencana (s)", id="cycle-status", classes="chip")
+                yield LabelButton("Kelola grup (G)", id="open-groups", classes="chip")
             yield Input(
                 placeholder="Cari rencana / grup / catatan... (/ untuk cari)",
                 id="search-bar",
@@ -73,12 +73,12 @@ class PlansScreen(NgkosBaseScreen):
             yield DataTable(id="table", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="actions"):
                 yield LabelButton("Detail & Link", id="detail-plan")
-                yield LabelButton("Tambah", id="add-plan")
+                yield LabelButton("Tambah", id="add-plan", classes="primary")
                 yield LabelButton("Ubah", id="edit-plan")
-                yield LabelButton("Beli", id="buy-plan")
+                yield LabelButton("Beli", id="buy-plan", classes="primary")
                 yield LabelButton("Batal beli", id="skip-plan")
                 yield LabelButton("Rencanakan", id="reopen-plan")
-                yield LabelButton("Hapus", id="delete-plan")
+                yield LabelButton("Hapus", id="delete-plan", classes="danger")
                 yield LabelButton("Kembali", id="back")
         yield Static(
             "enter/l detail · a tambah · e ubah · b beli · x batal · "

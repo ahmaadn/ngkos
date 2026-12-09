@@ -52,7 +52,7 @@ class AccountFormScreen(Screen[Account | None]):
             yield Input(value="0", id="initial-balance")
             yield Label("", id="error", markup=False)
             with Horizontal(id="buttons"):
-                yield LabelButton("Simpan", id="save")
+                yield LabelButton("Simpan", id="save", classes="primary")
                 yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter saldo: simpan · esc batal · q keluar", id="hint")
 
@@ -109,7 +109,7 @@ class AccountsScreen(NgkosBaseScreen):
             yield Static(id="empty")
             yield DataTable(id="table", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="actions"):
-                yield LabelButton("Tambah akun", id="add-account")
+                yield LabelButton("Tambah akun", id="add-account", classes="primary")
                 yield LabelButton("Aktif/Nonaktif", id="toggle-account")
                 yield LabelButton("Kembali", id="back")
         yield Static("a tambah · x aktif/nonaktif · esc kembali · q keluar", id="hint")

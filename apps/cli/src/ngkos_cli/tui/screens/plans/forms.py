@@ -142,7 +142,7 @@ class PlanFormScreen(Screen[Plan | None]):
             yield Input(value=initial.note if initial else "", id="note")
             yield Label("", id="error", markup=False)
             with Horizontal(id="buttons"):
-                yield LabelButton("Simpan", id="save")
+                yield LabelButton("Simpan", id="save", classes="primary")
                 yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter catatan: simpan · esc batal · q keluar", id="hint")
 
@@ -324,7 +324,7 @@ class PlanBuyScreen(Screen[Plan | None]):
             )
             yield Label("", id="error", markup=False)
             with Horizontal(id="buttons"):
-                yield LabelButton("Tandai Dibeli", id="save")
+                yield LabelButton("Tandai Dibeli", id="save", classes="primary")
                 yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter catatan: simpan · esc batal · q keluar", id="hint")
 
@@ -411,7 +411,7 @@ class PlanLinkFormScreen(Screen[PlanLink | None]):
             )
             yield Label("", id="error", markup=False)
             with Horizontal(id="buttons"):
-                yield LabelButton("Simpan", id="save")
+                yield LabelButton("Simpan", id="save", classes="primary")
                 yield LabelButton("Batal", id="cancel")
         yield Static("tab isian · enter harga: simpan · esc batal · q keluar", id="hint")
 

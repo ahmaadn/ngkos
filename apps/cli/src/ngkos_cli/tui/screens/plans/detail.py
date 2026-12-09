@@ -49,10 +49,10 @@ class PlanDetailScreen(NgkosBaseScreen):
             yield Static(id="empty")
             yield DataTable(id="table", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="actions"):
-                yield LabelButton("Tambah link", id="add-link")
+                yield LabelButton("Tambah link", id="add-link", classes="primary")
                 yield LabelButton("Link utama", id="primary-link")
-                yield LabelButton("Hapus link", id="delete-link")
-                yield LabelButton("Beli", id="buy-plan")
+                yield LabelButton("Hapus link", id="delete-link", classes="danger")
+                yield LabelButton("Beli", id="buy-plan", classes="primary")
                 yield LabelButton("Batal beli", id="skip-plan")
                 yield LabelButton("Rencanakan", id="reopen-plan")
                 yield LabelButton("Ubah plan", id="edit-plan")

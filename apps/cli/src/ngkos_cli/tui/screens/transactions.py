@@ -14,6 +14,7 @@ from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
 from ngkos_cli.tui.screens.confirm import ConfirmModal
 from ngkos_cli.tui.widgets.label_button import LabelButton
+from ngkos_cli.tui.widgets.month_nav import MonthNav
 from ngkos_cli.utils.dates import month_name, shift_month, start_of_month
 from ngkos_cli.utils.formatting import format_rupiah
 
@@ -37,11 +38,7 @@ class TransactionsScreen(NgkosBaseScreen):
     def compose(self) -> ComposeResult:
         with Vertical(id="content"):
             yield Static("Transaksi", id="title")
-            with Horizontal(id="month-nav"):
-                yield LabelButton("‹", id="prev-month")
-                yield Static(id="month-label")
-                yield LabelButton("›", id="next-month")
-                yield LabelButton("Bulan ini", id="current-month")
+            yield MonthNav()
             yield Input(
                 placeholder="Cari catatan / kategori / akun... (/ untuk cari)",
                 id="search-bar",
@@ -49,11 +46,11 @@ class TransactionsScreen(NgkosBaseScreen):
             yield Static(id="empty")
             yield DataTable(id="table", cursor_type="row", zebra_stripes=False)
             with Horizontal(id="actions"):
-                yield LabelButton("Pengeluaran", id="add-expense")
+                yield LabelButton("Pengeluaran", id="add-expense", classes="primary")
                 yield LabelButton("Pemasukan", id="add-income")
                 yield LabelButton("Transfer", id="add-transfer")
                 yield LabelButton("Ubah", id="edit-tx")
-                yield LabelButton("Hapus", id="delete-tx")
+                yield LabelButton("Hapus", id="delete-tx", classes="danger")
                 yield LabelButton("Kembali", id="back")
         yield Static(
             "a/i/f catat · e/d ubah/hapus · / cari · b/n/t bulan · esc kembali · q keluar",
@@ -78,16 +75,17 @@ class TransactionsScreen(NgkosBaseScreen):
             event.stop()
             self.query_one(DataTable).focus()
 
+    def on_month_nav_month_changed(self, event: MonthNav.MonthChanged) -> None:
+        event.stop()
+        if event.offset is None:
+            self.action_current_month()
+        else:
+            self.action_shift_month(event.offset)
+
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
         btn_id = event.button.id
-        if btn_id == "prev-month":
-            self.action_shift_month(-1)
-        elif btn_id == "next-month":
-            self.action_shift_month(1)
-        elif btn_id == "current-month":
-            self.action_current_month()
-        elif btn_id == "add-expense":
+        if btn_id == "add-expense":
             self.action_add_tx("expense")
         elif btn_id == "add-income":
             self.action_add_tx("income")
@@ -118,7 +116,7 @@ class TransactionsScreen(NgkosBaseScreen):
         table = self.query_one(DataTable)
         old_row = table.cursor_row
         table.clear()
-        self.query_one("#month-label", Static).update(month_name(month))
+        self.query_one(MonthNav).set_month(month)
 
         theme = self.active_theme
         income_style = theme.success or "green"
