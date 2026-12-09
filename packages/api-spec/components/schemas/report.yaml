@@ -1,0 +1,115 @@
+CategoryBreakdownItem:
+  type: object
+  required: [category_id, category_name, amount, percent]
+  properties:
+    category_id:
+      type: integer
+      format: int64
+      nullable: true
+    category_name:
+      type: string
+    amount:
+      type: integer
+      format: int64
+    percent:
+      type: number
+      format: double
+
+ActivePlansOverview:
+  type: object
+  required: [planned_count, planned_min_total, planned_max_total]
+  properties:
+    planned_count:
+      type: integer
+      minimum: 0
+    planned_min_total:
+      type: integer
+      format: int64
+    planned_max_total:
+      type: integer
+      format: int64
+
+DashboardSummary:
+  type: object
+  required:
+    - month
+    - total_active_balance
+    - opening_balance
+    - closing_balance
+    - total_income
+    - total_expense
+    - net_cashflow
+    - daily_average_expense
+    - estimated_days_remaining
+    - account_balances
+    - expense_by_category
+    - income_by_category
+    - budget_statuses
+    - due_bills
+    - active_plans
+  properties:
+    month:
+      $ref: "./common.yaml#/MonthKey"
+    total_active_balance:
+      type: integer
+      format: int64
+    opening_balance:
+      type: integer
+      format: int64
+    closing_balance:
+      type: integer
+      format: int64
+      description: "`opening_balance + net_cashflow`"
+    total_income:
+      type: integer
+      format: int64
+    total_expense:
+      type: integer
+      format: int64
+    net_cashflow:
+      type: integer
+      format: int64
+    daily_average_expense:
+      type: integer
+      format: int64
+    estimated_days_remaining:
+      type: integer
+      nullable: true
+    account_balances:
+      type: array
+      items:
+        $ref: "./account.yaml#/AccountBalance"
+    expense_by_category:
+      type: array
+      items:
+        $ref: "#/CategoryBreakdownItem"
+    income_by_category:
+      type: array
+      items:
+        $ref: "#/CategoryBreakdownItem"
+    budget_statuses:
+      type: array
+      items:
+        $ref: "./budget.yaml#/BudgetStatus"
+    due_bills:
+      type: array
+      items:
+        $ref: "./recurring-bill.yaml#/RecurringBillStatus"
+    active_plans:
+      $ref: "#/ActivePlansOverview"
+
+MonthlySummaryView:
+  type: object
+  required: [month, total_income, total_expense, net_cashflow]
+  properties:
+    month:
+      $ref: "./common.yaml#/MonthKey"
+    total_income:
+      type: integer
+      format: int64
+    total_expense:
+      type: integer
+      format: int64
+    net_cashflow:
+      type: integer
+      format: int64

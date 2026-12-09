@@ -1,0 +1,90 @@
+LimitQuery:
+  name: limit
+  in: query
+  description: Maximum number of items to return.
+  required: false
+  schema:
+    type: integer
+    minimum: 1
+    maximum: 1000
+    default: 50
+
+OffsetQuery:
+  name: offset
+  in: query
+  description: Number of matching rows to skip for pagination.
+  required: false
+  schema:
+    type: integer
+    minimum: 0
+    default: 0
+
+TxMonthQuery:
+  name: month
+  in: query
+  description: Filter by calendar month (`YYYY-MM`).
+  required: false
+  schema:
+    $ref: "../schemas/common.yaml#/MonthKey"
+
+TxDateFromQuery:
+  name: date_from
+  in: query
+  description: Inclusive start date (`YYYY-MM-DD`).
+  required: false
+  schema:
+    type: string
+    format: date
+
+TxDateToQuery:
+  name: date_to
+  in: query
+  description: Inclusive end date (`YYYY-MM-DD`).
+  required: false
+  schema:
+    type: string
+    format: date
+
+TxSearchQuery:
+  name: search
+  in: query
+  description: Case-insensitive substring search across note, account, category, and bill name.
+  required: false
+  schema:
+    type: string
+
+TxTypeQuery:
+  name: type
+  in: query
+  description: Filter by transaction type.
+  required: false
+  schema:
+    $ref: "../schemas/common.yaml#/TransactionType"
+
+TxAccountIdQuery:
+  name: account_id
+  in: query
+  description: Filter transactions where `account_id` or `to_account_id` matches.
+  required: false
+  schema:
+    type: integer
+    format: int64
+
+TxCategoryIdQuery:
+  name: category_id
+  in: query
+  description: Filter by category ID.
+  required: false
+  schema:
+    type: integer
+    format: int64
+
+TxLimitQuery:
+  name: limit
+  in: query
+  description: Maximum number of transactions to return.
+  required: false
+  schema:
+    type: integer
+    minimum: 1
+    maximum: 1000

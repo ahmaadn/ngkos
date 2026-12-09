@@ -1,13 +1,14 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
 cli_dir := "apps/cli"
+spec_dir := "packages/api-spec"
 
 default:
     @just --list
 
 sync:
     uv --directory {{cli_dir}} sync
-
+    npm --prefix {{spec_dir}} install
 cli *args:
     uv --directory {{cli_dir}} run ngkos {{args}}
 
@@ -27,6 +28,7 @@ lint:
     uv --directory {{cli_dir}} run ruff check .
     uv --directory {{cli_dir}} run ruff format --check .
     uv --directory {{cli_dir}} run pyright
+    npm --prefix {{spec_dir}} run lint
 
 fmt:
     uv --directory {{cli_dir}} run ruff format .
@@ -40,6 +42,12 @@ hooks:
 
 build-cli *args:
     uv --directory {{cli_dir}} run python tools/build.py {{args}}
+
+swagger:
+    npm --prefix {{spec_dir}} run swagger
+
+api-bundle:
+    npm --prefix {{spec_dir}} run bundle
 
 clean:
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue {{cli_dir}}/dist, {{cli_dir}}/build, {{cli_dir}}/*.build, {{cli_dir}}/*.dist

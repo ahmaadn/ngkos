@@ -1,0 +1,191 @@
+/recurring-bills:
+  get:
+    tags: [Recurring Bills]
+    operationId: listRecurringBillStatuses
+    summary: List recurring bills with monthly payment status
+    description: |
+      Lists recurring bills joined with payment status (`is_paid`, `paid_amount`,
+      `paid_date`, `transaction_id`) for the specified `month` (`YYYY-MM`).
+    parameters:
+      - name: month
+        in: query
+        description: Target month (`YYYY-MM`). Defaults to the server's current month.
+        required: false
+        schema:
+          $ref: "../components/schemas/common.yaml#/MonthKey"
+      - name: active_only
+        in: query
+        description: Return only active recurring bills when `true`.
+        required: false
+        schema:
+          type: boolean
+          default: false
+    responses:
+      "200":
+        description: Recurring bills with monthly payment status.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/recurring-bill.yaml#/RecurringBillStatus"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  post:
+    tags: [Recurring Bills]
+    operationId: createRecurringBill
+    summary: Create a recurring monthly bill template
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/recurring-bill.yaml#/CreateRecurringBillInput"
+          example:
+            name: Sewa Kos
+            amount: 1200000
+            category_id: 1
+            default_account_id: 2
+            due_day: 5
+            is_active: true
+    responses:
+      "201":
+        description: Recurring bill created.
+        headers:
+          Location:
+            description: URI of the newly created recurring bill.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/recurring-bill.yaml#/RecurringBillDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/recurring-bills/{billId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/BillIdPath"
+
+  get:
+    tags: [Recurring Bills]
+    operationId: getRecurringBillById
+    summary: Get a recurring bill by ID
+    responses:
+      "200":
+        description: Recurring bill details.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/recurring-bill.yaml#/RecurringBillDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  patch:
+    tags: [Recurring Bills]
+    operationId: updateRecurringBill
+    summary: Update or toggle a recurring bill
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/recurring-bill.yaml#/UpdateRecurringBillInput"
+    responses:
+      "200":
+        description: Recurring bill updated.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/recurring-bill.yaml#/RecurringBillDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  delete:
+    tags: [Recurring Bills]
+    operationId: deleteRecurringBill
+    summary: Delete a recurring bill
+    description: Deletes a recurring bill and sets `recurring_bill_id = null` on historical transactions.
+    responses:
+      "204":
+        description: Recurring bill deleted.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/recurring-bills/{billId}/pay:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/BillIdPath"
+
+  post:
+    tags: [Recurring Bills]
+    operationId: payRecurringBill
+    summary: Record payment for a recurring bill
+    description: |
+      Creates an `expense` transaction linked to `billId` using the bill's `category_id`.
+      Rejects inactive bills with `409 Conflict`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/recurring-bill.yaml#/PayRecurringBillRequest"
+          example:
+            amount: 1200000
+            account_id: 2
+            transaction_date: "2026-12-05"
+            note: Bayar kos bulan Desember
+    responses:
+      "201":
+        description: Payment recorded as an expense transaction.
+        headers:
+          Location:
+            description: URI of the created transaction.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/transaction.yaml#/TransactionDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

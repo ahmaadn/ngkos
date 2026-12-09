@@ -1,0 +1,80 @@
+ApiKeyIdPath:
+  name: apiKeyId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+
+AccountIdPath:
+  name: accountId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+
+CategoryIdPath:
+  name: categoryId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+
+TransactionIdPath:
+  name: transactionId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+
+BudgetIdPath:
+  name: budgetId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+
+BillIdPath:
+  name: billId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+
+PlanGroupIdPath:
+  name: groupId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+
+PlanIdPath:
+  name: planId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+
+PlanLinkIdPath:
+  name: linkId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1

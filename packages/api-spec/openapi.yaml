@@ -1,0 +1,371 @@
+openapi: 3.0.3
+info:
+  title: ngkos API
+  version: 1.0.0
+  description: |
+    Unified REST API contract for **ngkos** (personal cashbook & purchase planner),
+    shared by **apps/web** (React SPA) and **apps/cli** (Click CLI + Textual TUI).
+
+    ### Architecture & Client Sharing
+    Endpoints are **resource-oriented and client-agnostic** — there is no `/cli` vs `/web`
+    path split because both clients share the same domain entities and business invariants.
+
+    ### Authentication Strategy
+    - **apps/web**: Authenticates via `POST /auth/login` (or `/auth/register`) to receive
+      short-lived **JWT** `access_token` + `refresh_token`, sent as `Authorization: Bearer <token>`.
+    - **apps/cli**: Authenticates via `X-API-Key: <api_key>` using a long-lived **API Key**
+      created through `POST /auth/api-keys` (or provisioned after initial `ngkos auth login`).
+    - Both credentials map to the same user context across all domain endpoints.
+
+    ### Conventions
+    - **Currency**: All monetary amounts are integers in IDR (Rupiah), e.g. `25000` for Rp 25.000.
+    - **Dates & Months**: Dates use `YYYY-MM-DD` (`format: date`); month keys use `YYYY-MM`.
+    - **IDs**: Positive integer primary keys (`int64`). Write endpoints accept explicit IDs rather
+      than fuzzy names so mutations stay deterministic.
+    - **Errors**: All 4xx/5xx responses share the `ErrorResponse` envelope.
+
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local API development server
+
+security:
+  - BearerAuth: []
+  - ApiKeyAuth: []
+
+tags:
+  - name: Auth
+    description: User registration, JWT login/refresh/logout for Web, and API Key management for CLI.
+  - name: System
+    description: Health checks, full JSON backup snapshot export/import, and database reset.
+  - name: Accounts
+    description: Financial accounts (cash, bank, e-wallet) and computed account balances.
+  - name: Categories
+    description: Income and expense categories.
+  - name: Transactions
+    description: Income, expense, and account-to-account transfer ledger + file exports.
+  - name: Budgets
+    description: Monthly spending limits per expense category and utilization status.
+  - name: Recurring Bills
+    description: Monthly recurring bill templates and monthly payment tracking.
+  - name: Plan Groups
+    description: Grouping containers for future purchase plans.
+  - name: Plans
+    description: Future purchase plans, lifecycle actions (buy/skip/reopen), and reference links.
+  - name: Reports
+    description: Aggregated monthly dashboard and historical cashflow summaries.
+
+paths:
+  # Auth
+  /auth/register:
+    $ref: "./paths/auth.yaml#/~1auth~1register"
+  /auth/login:
+    $ref: "./paths/auth.yaml#/~1auth~1login"
+  /auth/refresh:
+    $ref: "./paths/auth.yaml#/~1auth~1refresh"
+  /auth/logout:
+    $ref: "./paths/auth.yaml#/~1auth~1logout"
+  /auth/me:
+    $ref: "./paths/auth.yaml#/~1auth~1me"
+  /auth/api-keys:
+    $ref: "./paths/auth.yaml#/~1auth~1api-keys"
+  /auth/api-keys/{apiKeyId}:
+    $ref: "./paths/auth.yaml#/~1auth~1api-keys~1{apiKeyId}"
+
+  # System
+  /health:
+    $ref: "./paths/system.yaml#/~1health"
+  /system/snapshot:
+    $ref: "./paths/system.yaml#/~1system~1snapshot"
+  /system/snapshot/import:
+    $ref: "./paths/system.yaml#/~1system~1snapshot~1import"
+  /system/reset:
+    $ref: "./paths/system.yaml#/~1system~1reset"
+
+  # Accounts
+  /accounts:
+    $ref: "./paths/accounts.yaml#/~1accounts"
+  /accounts/balances:
+    $ref: "./paths/accounts.yaml#/~1accounts~1balances"
+  /accounts/{accountId}:
+    $ref: "./paths/accounts.yaml#/~1accounts~1{accountId}"
+
+  # Categories
+  /categories:
+    $ref: "./paths/categories.yaml#/~1categories"
+  /categories/{categoryId}:
+    $ref: "./paths/categories.yaml#/~1categories~1{categoryId}"
+
+  # Transactions
+  /transactions:
+    $ref: "./paths/transactions.yaml#/~1transactions"
+  /transactions/export:
+    $ref: "./paths/transactions.yaml#/~1transactions~1export"
+  /transactions/{transactionId}:
+    $ref: "./paths/transactions.yaml#/~1transactions~1{transactionId}"
+
+  # Budgets
+  /budgets:
+    $ref: "./paths/budgets.yaml#/~1budgets"
+  /budgets/{budgetId}:
+    $ref: "./paths/budgets.yaml#/~1budgets~1{budgetId}"
+
+  # Recurring Bills
+  /recurring-bills:
+    $ref: "./paths/recurring-bills.yaml#/~1recurring-bills"
+  /recurring-bills/{billId}:
+    $ref: "./paths/recurring-bills.yaml#/~1recurring-bills~1{billId}"
+  /recurring-bills/{billId}/pay:
+    $ref: "./paths/recurring-bills.yaml#/~1recurring-bills~1{billId}~1pay"
+
+  # Plan Groups, Plans & Links
+  /plan-groups:
+    $ref: "./paths/plans.yaml#/~1plan-groups"
+  /plan-groups/summaries:
+    $ref: "./paths/plans.yaml#/~1plan-groups~1summaries"
+  /plan-groups/{groupId}:
+    $ref: "./paths/plans.yaml#/~1plan-groups~1{groupId}"
+  /plans:
+    $ref: "./paths/plans.yaml#/~1plans"
+  /plans/{planId}:
+    $ref: "./paths/plans.yaml#/~1plans~1{planId}"
+  /plans/{planId}/buy:
+    $ref: "./paths/plans.yaml#/~1plans~1{planId}~1buy"
+  /plans/{planId}/skip:
+    $ref: "./paths/plans.yaml#/~1plans~1{planId}~1skip"
+  /plans/{planId}/reopen:
+    $ref: "./paths/plans.yaml#/~1plans~1{planId}~1reopen"
+  /plans/{planId}/links:
+    $ref: "./paths/plans.yaml#/~1plans~1{planId}~1links"
+  /plan-links/{linkId}/primary:
+    $ref: "./paths/plans.yaml#/~1plan-links~1{linkId}~1primary"
+  /plan-links/{linkId}:
+    $ref: "./paths/plans.yaml#/~1plan-links~1{linkId}"
+
+  # Reports
+  /reports/dashboard:
+    $ref: "./paths/reports.yaml#/~1reports~1dashboard"
+  /reports/monthly-summaries:
+    $ref: "./paths/reports.yaml#/~1reports~1monthly-summaries"
+
+components:
+  securitySchemes:
+    BearerAuth:
+      $ref: "./components/security.yaml#/BearerAuth"
+    ApiKeyAuth:
+      $ref: "./components/security.yaml#/ApiKeyAuth"
+
+  parameters:
+    # Path parameters
+    ApiKeyIdPath:
+      $ref: "./components/parameters/path.yaml#/ApiKeyIdPath"
+    AccountIdPath:
+      $ref: "./components/parameters/path.yaml#/AccountIdPath"
+    CategoryIdPath:
+      $ref: "./components/parameters/path.yaml#/CategoryIdPath"
+    TransactionIdPath:
+      $ref: "./components/parameters/path.yaml#/TransactionIdPath"
+    BudgetIdPath:
+      $ref: "./components/parameters/path.yaml#/BudgetIdPath"
+    BillIdPath:
+      $ref: "./components/parameters/path.yaml#/BillIdPath"
+    PlanGroupIdPath:
+      $ref: "./components/parameters/path.yaml#/PlanGroupIdPath"
+    PlanIdPath:
+      $ref: "./components/parameters/path.yaml#/PlanIdPath"
+    PlanLinkIdPath:
+      $ref: "./components/parameters/path.yaml#/PlanLinkIdPath"
+
+    # Query & pagination parameters
+    LimitQuery:
+      $ref: "./components/parameters/pagination.yaml#/LimitQuery"
+    OffsetQuery:
+      $ref: "./components/parameters/pagination.yaml#/OffsetQuery"
+    TxMonthQuery:
+      $ref: "./components/parameters/pagination.yaml#/TxMonthQuery"
+    TxDateFromQuery:
+      $ref: "./components/parameters/pagination.yaml#/TxDateFromQuery"
+    TxDateToQuery:
+      $ref: "./components/parameters/pagination.yaml#/TxDateToQuery"
+    TxSearchQuery:
+      $ref: "./components/parameters/pagination.yaml#/TxSearchQuery"
+    TxTypeQuery:
+      $ref: "./components/parameters/pagination.yaml#/TxTypeQuery"
+    TxAccountIdQuery:
+      $ref: "./components/parameters/pagination.yaml#/TxAccountIdQuery"
+    TxCategoryIdQuery:
+      $ref: "./components/parameters/pagination.yaml#/TxCategoryIdQuery"
+    TxLimitQuery:
+      $ref: "./components/parameters/pagination.yaml#/TxLimitQuery"
+
+  responses:
+    BadRequestError:
+      $ref: "./components/responses/errors.yaml#/BadRequestError"
+    UnauthorizedError:
+      $ref: "./components/responses/errors.yaml#/UnauthorizedError"
+    ForbiddenError:
+      $ref: "./components/responses/errors.yaml#/ForbiddenError"
+    NotFoundError:
+      $ref: "./components/responses/errors.yaml#/NotFoundError"
+    ConflictError:
+      $ref: "./components/responses/errors.yaml#/ConflictError"
+    ValidationError:
+      $ref: "./components/responses/errors.yaml#/ValidationError"
+    InternalError:
+      $ref: "./components/responses/errors.yaml#/InternalError"
+
+  schemas:
+    # Common
+    AccountType:
+      $ref: "./components/schemas/common.yaml#/AccountType"
+    CategoryType:
+      $ref: "./components/schemas/common.yaml#/CategoryType"
+    TransactionType:
+      $ref: "./components/schemas/common.yaml#/TransactionType"
+    PlanStatus:
+      $ref: "./components/schemas/common.yaml#/PlanStatus"
+    PlanPriority:
+      $ref: "./components/schemas/common.yaml#/PlanPriority"
+    ExportFormat:
+      $ref: "./components/schemas/common.yaml#/ExportFormat"
+    MonthKey:
+      $ref: "./components/schemas/common.yaml#/MonthKey"
+    NullableMonthKey:
+      $ref: "./components/schemas/common.yaml#/NullableMonthKey"
+    ErrorDetail:
+      $ref: "./components/schemas/common.yaml#/ErrorDetail"
+    ErrorBody:
+      $ref: "./components/schemas/common.yaml#/ErrorBody"
+    ErrorResponse:
+      $ref: "./components/schemas/common.yaml#/ErrorResponse"
+    PaginationMeta:
+      $ref: "./components/schemas/common.yaml#/PaginationMeta"
+    HealthStatus:
+      $ref: "./components/schemas/common.yaml#/HealthStatus"
+    SystemResetRequest:
+      $ref: "./components/schemas/common.yaml#/SystemResetRequest"
+    SystemResetResponse:
+      $ref: "./components/schemas/common.yaml#/SystemResetResponse"
+
+    # Auth
+    AuthClientType:
+      $ref: "./components/schemas/auth.yaml#/AuthClientType"
+    AuthMethod:
+      $ref: "./components/schemas/auth.yaml#/AuthMethod"
+    UserProfile:
+      $ref: "./components/schemas/auth.yaml#/UserProfile"
+    RegisterRequest:
+      $ref: "./components/schemas/auth.yaml#/RegisterRequest"
+    LoginRequest:
+      $ref: "./components/schemas/auth.yaml#/LoginRequest"
+    AuthTokenResponse:
+      $ref: "./components/schemas/auth.yaml#/AuthTokenResponse"
+    RefreshTokenRequest:
+      $ref: "./components/schemas/auth.yaml#/RefreshTokenRequest"
+    LogoutRequest:
+      $ref: "./components/schemas/auth.yaml#/LogoutRequest"
+    AuthIdentityResponse:
+      $ref: "./components/schemas/auth.yaml#/AuthIdentityResponse"
+    ApiKeySummary:
+      $ref: "./components/schemas/auth.yaml#/ApiKeySummary"
+    CreateApiKeyRequest:
+      $ref: "./components/schemas/auth.yaml#/CreateApiKeyRequest"
+    CreateApiKeyResponse:
+      $ref: "./components/schemas/auth.yaml#/CreateApiKeyResponse"
+
+    # Accounts
+    Account:
+      $ref: "./components/schemas/account.yaml#/Account"
+    AccountBalance:
+      $ref: "./components/schemas/account.yaml#/AccountBalance"
+    AccountBalancesResponse:
+      $ref: "./components/schemas/account.yaml#/AccountBalancesResponse"
+    CreateAccountInput:
+      $ref: "./components/schemas/account.yaml#/CreateAccountInput"
+    UpdateAccountInput:
+      $ref: "./components/schemas/account.yaml#/UpdateAccountInput"
+
+    # Categories
+    Category:
+      $ref: "./components/schemas/category.yaml#/Category"
+    CreateCategoryInput:
+      $ref: "./components/schemas/category.yaml#/CreateCategoryInput"
+    UpdateCategoryInput:
+      $ref: "./components/schemas/category.yaml#/UpdateCategoryInput"
+
+    # Transactions
+    Transaction:
+      $ref: "./components/schemas/transaction.yaml#/Transaction"
+    TransactionDetail:
+      $ref: "./components/schemas/transaction.yaml#/TransactionDetail"
+    TransactionListResponse:
+      $ref: "./components/schemas/transaction.yaml#/TransactionListResponse"
+    TransactionExportRow:
+      $ref: "./components/schemas/transaction.yaml#/TransactionExportRow"
+    CreateTransactionInput:
+      $ref: "./components/schemas/transaction.yaml#/CreateTransactionInput"
+    UpdateTransactionInput:
+      $ref: "./components/schemas/transaction.yaml#/UpdateTransactionInput"
+
+    # Budgets
+    Budget:
+      $ref: "./components/schemas/budget.yaml#/Budget"
+    BudgetStatus:
+      $ref: "./components/schemas/budget.yaml#/BudgetStatus"
+    UpsertBudgetInput:
+      $ref: "./components/schemas/budget.yaml#/UpsertBudgetInput"
+
+    # Recurring Bills
+    RecurringBill:
+      $ref: "./components/schemas/recurring-bill.yaml#/RecurringBill"
+    RecurringBillDetail:
+      $ref: "./components/schemas/recurring-bill.yaml#/RecurringBillDetail"
+    RecurringBillStatus:
+      $ref: "./components/schemas/recurring-bill.yaml#/RecurringBillStatus"
+    CreateRecurringBillInput:
+      $ref: "./components/schemas/recurring-bill.yaml#/CreateRecurringBillInput"
+    UpdateRecurringBillInput:
+      $ref: "./components/schemas/recurring-bill.yaml#/UpdateRecurringBillInput"
+    PayRecurringBillRequest:
+      $ref: "./components/schemas/recurring-bill.yaml#/PayRecurringBillRequest"
+
+    # Plans
+    PlanGroup:
+      $ref: "./components/schemas/plan.yaml#/PlanGroup"
+    PlanGroupSummary:
+      $ref: "./components/schemas/plan.yaml#/PlanGroupSummary"
+    CreatePlanGroupInput:
+      $ref: "./components/schemas/plan.yaml#/CreatePlanGroupInput"
+    UpdatePlanGroupInput:
+      $ref: "./components/schemas/plan.yaml#/UpdatePlanGroupInput"
+    PlanLink:
+      $ref: "./components/schemas/plan.yaml#/PlanLink"
+    PlanLinkInput:
+      $ref: "./components/schemas/plan.yaml#/PlanLinkInput"
+    Plan:
+      $ref: "./components/schemas/plan.yaml#/Plan"
+    PlanDetail:
+      $ref: "./components/schemas/plan.yaml#/PlanDetail"
+    CreatePlanInput:
+      $ref: "./components/schemas/plan.yaml#/CreatePlanInput"
+    UpdatePlanInput:
+      $ref: "./components/schemas/plan.yaml#/UpdatePlanInput"
+    MarkPlanBoughtInput:
+      $ref: "./components/schemas/plan.yaml#/MarkPlanBoughtInput"
+    MarkPlanSkippedInput:
+      $ref: "./components/schemas/plan.yaml#/MarkPlanSkippedInput"
+
+    # Reports
+    CategoryBreakdownItem:
+      $ref: "./components/schemas/report.yaml#/CategoryBreakdownItem"
+    ActivePlansOverview:
+      $ref: "./components/schemas/report.yaml#/ActivePlansOverview"
+    DashboardSummary:
+      $ref: "./components/schemas/report.yaml#/DashboardSummary"
+    MonthlySummaryView:
+      $ref: "./components/schemas/report.yaml#/MonthlySummaryView"
+
+    # Snapshot
+    DatabaseCounters:
+      $ref: "./components/schemas/snapshot.yaml#/DatabaseCounters"
+    NgkosDatabaseSnapshot:
+      $ref: "./components/schemas/snapshot.yaml#/NgkosDatabaseSnapshot"

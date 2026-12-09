@@ -1,0 +1,84 @@
+DatabaseCounters:
+  type: object
+  required:
+    - accounts
+    - categories
+    - transactions
+    - budgets
+    - recurring_bills
+    - plan_groups
+    - plans
+    - plan_links
+  properties:
+    accounts:
+      type: integer
+    categories:
+      type: integer
+    transactions:
+      type: integer
+    budgets:
+      type: integer
+    recurring_bills:
+      type: integer
+    plan_groups:
+      type: integer
+    plans:
+      type: integer
+    plan_links:
+      type: integer
+
+NgkosDatabaseSnapshot:
+  type: object
+  required:
+    - version
+    - exported_at
+    - counters
+    - accounts
+    - categories
+    - transactions
+    - budgets
+    - recurring_bills
+    - plan_groups
+    - plans
+    - plan_links
+  properties:
+    version:
+      type: integer
+      example: 2
+    exported_at:
+      type: string
+      format: date-time
+    counters:
+      $ref: "#/DatabaseCounters"
+    accounts:
+      type: array
+      items:
+        $ref: "./account.yaml#/Account"
+    categories:
+      type: array
+      items:
+        $ref: "./category.yaml#/Category"
+    transactions:
+      type: array
+      items:
+        $ref: "./transaction.yaml#/Transaction"
+    budgets:
+      type: array
+      items:
+        $ref: "./budget.yaml#/Budget"
+    recurring_bills:
+      type: array
+      items:
+        $ref: "./recurring-bill.yaml#/RecurringBill"
+    plan_groups:
+      type: array
+      items:
+        $ref: "./plan.yaml#/PlanGroup"
+    plans:
+      type: array
+      items:
+        $ref: "./plan.yaml#/Plan"
+    plan_links:
+      type: array
+      items:
+        $ref: "./plan.yaml#/PlanLink"

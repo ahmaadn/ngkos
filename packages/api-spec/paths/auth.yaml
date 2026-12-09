@@ -1,0 +1,211 @@
+/auth/register:
+  post:
+    tags: [Auth]
+    operationId: registerUser
+    summary: Register a new user account
+    description: |
+      Creates a new user account and immediately issues a JWT access/refresh token pair
+      for **apps/web** (or initial **apps/cli** login).
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/auth.yaml#/RegisterRequest"
+    responses:
+      "201":
+        description: User registered and authenticated.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/auth.yaml#/AuthTokenResponse"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/auth/login:
+  post:
+    tags: [Auth]
+    operationId: loginUser
+    summary: Authenticate with email and password (JWT)
+    description: |
+      Issues a short-lived JWT `access_token` and `refresh_token`.
+      - **apps/web**: stores and uses `access_token` (`Authorization: Bearer <token>`) and rotates via `POST /auth/refresh`.
+      - **apps/cli**: uses this endpoint once during `ngkos auth login`, then exchanges the JWT
+        for a long-lived API key via `POST /auth/api-keys`.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/auth.yaml#/LoginRequest"
+    responses:
+      "200":
+        description: Authentication succeeded.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/auth.yaml#/AuthTokenResponse"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/auth/refresh:
+  post:
+    tags: [Auth]
+    operationId: refreshToken
+    summary: Refresh JWT access token
+    description: Exchanges a valid `refresh_token` for a new `access_token` and rotated `refresh_token`.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/auth.yaml#/RefreshTokenRequest"
+    responses:
+      "200":
+        description: Token refreshed.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/auth.yaml#/AuthTokenResponse"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/auth/logout:
+  post:
+    tags: [Auth]
+    operationId: logoutUser
+    summary: Revoke a refresh token (JWT logout)
+    description: Revokes the provided `refresh_token` for the current **apps/web** session.
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/auth.yaml#/LogoutRequest"
+    responses:
+      "204":
+        description: Refresh token revoked.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/auth/me:
+  get:
+    tags: [Auth]
+    operationId: getCurrentAuthIdentity
+    summary: Get current authenticated user and credential method
+    description: |
+      Returns the authenticated user profile along with `auth_method` (`jwt` or `api_key`).
+      Works for both **apps/web** (`BearerAuth`) and **apps/cli** (`ApiKeyAuth`).
+    responses:
+      "200":
+        description: Current authenticated identity.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/auth.yaml#/AuthIdentityResponse"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/auth/api-keys:
+  get:
+    tags: [Auth]
+    operationId: listApiKeys
+    summary: List API keys for CLI access
+    description: Lists API keys owned by the authenticated user (masked prefix only, never plaintext).
+    security:
+      - BearerAuth: []
+    responses:
+      "200":
+        description: API key list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/auth.yaml#/ApiKeySummary"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  post:
+    tags: [Auth]
+    operationId: createApiKey
+    summary: Create an API key for apps/cli
+    description: |
+      Generates a new `X-API-Key` credential for **apps/cli** usage.
+      Requires a JWT session (`BearerAuth`). The `plain_text_key` is returned **once** upon creation.
+    security:
+      - BearerAuth: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/auth.yaml#/CreateApiKeyRequest"
+    responses:
+      "201":
+        description: API key created.
+        headers:
+          Location:
+            description: URI of the newly created API key.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/auth.yaml#/CreateApiKeyResponse"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/auth/api-keys/{apiKeyId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/ApiKeyIdPath"
+
+  delete:
+    tags: [Auth]
+    operationId: revokeApiKey
+    summary: Revoke and delete a CLI API key
+    description: Immediately invalidates the specified API key so **apps/cli** instances using it lose access.
+    security:
+      - BearerAuth: []
+    responses:
+      "204":
+        description: API key revoked.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

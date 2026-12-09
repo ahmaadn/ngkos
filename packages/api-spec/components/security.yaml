@@ -1,0 +1,17 @@
+BearerAuth:
+  type: http
+  scheme: bearer
+  bearerFormat: JWT
+  description: |
+    JWT access token used by **apps/web** (short-lived access token obtained from
+    `POST /auth/login` or `POST /auth/refresh`).
+    Send as `Authorization: Bearer <token>`.
+
+ApiKeyAuth:
+  type: apiKey
+  in: header
+  name: X-API-Key
+  description: |
+    Long-lived API key used by **apps/cli** (e.g., `ngkos_live_...`), generated via
+    `POST /auth/api-keys` after initial authentication.
+    Send as `X-API-Key: <api_key>`.

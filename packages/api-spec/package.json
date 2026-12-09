@@ -1,0 +1,16 @@
+{
+  "name": "@ngkos/api-spec",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "OpenAPI 3.0.3 multi-file specification and Swagger UI for the ngkos API",
+  "scripts": {
+    "lint": "redocly lint openapi.yaml",
+    "bundle": "redocly bundle openapi.yaml -o dist/openapi.yaml",
+    "swagger": "npm run bundle && node scripts/serve-swagger.mjs"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^1.34.5",
+    "swagger-ui-dist": "^5.20.0"
+  }
+}

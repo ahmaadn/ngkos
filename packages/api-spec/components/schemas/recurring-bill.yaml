@@ -1,0 +1,152 @@
+RecurringBill:
+  type: object
+  required:
+    - id
+    - name
+    - amount
+    - category_id
+    - default_account_id
+    - due_day
+    - is_active
+  properties:
+    id:
+      type: integer
+      format: int64
+    name:
+      type: string
+    amount:
+      type: integer
+      format: int64
+      minimum: 1
+    category_id:
+      type: integer
+      format: int64
+    default_account_id:
+      type: integer
+      format: int64
+      nullable: true
+    due_day:
+      type: integer
+      minimum: 1
+      maximum: 31
+    is_active:
+      type: boolean
+
+RecurringBillDetail:
+  allOf:
+    - $ref: "#/RecurringBill"
+    - type: object
+      required: [category_name, default_account_name]
+      properties:
+        category_name:
+          type: string
+        default_account_name:
+          type: string
+          nullable: true
+
+RecurringBillStatus:
+  type: object
+  required:
+    - bill
+    - category_name
+    - default_account_name
+    - month
+    - is_paid
+    - paid_amount
+    - paid_date
+    - transaction_id
+  properties:
+    bill:
+      $ref: "#/RecurringBill"
+    category_name:
+      type: string
+    default_account_name:
+      type: string
+      nullable: true
+    month:
+      $ref: "./common.yaml#/MonthKey"
+    is_paid:
+      type: boolean
+    paid_amount:
+      type: integer
+      format: int64
+    paid_date:
+      type: string
+      format: date
+      nullable: true
+    transaction_id:
+      type: integer
+      format: int64
+      nullable: true
+
+CreateRecurringBillInput:
+  type: object
+  required: [name, amount, category_id, due_day]
+  properties:
+    name:
+      type: string
+      minLength: 1
+    amount:
+      type: integer
+      format: int64
+      minimum: 1
+    category_id:
+      type: integer
+      format: int64
+    default_account_id:
+      type: integer
+      format: int64
+      nullable: true
+    due_day:
+      type: integer
+      minimum: 1
+      maximum: 31
+    is_active:
+      type: boolean
+      default: true
+
+UpdateRecurringBillInput:
+  type: object
+  minProperties: 1
+  properties:
+    name:
+      type: string
+      minLength: 1
+    amount:
+      type: integer
+      format: int64
+      minimum: 1
+    category_id:
+      type: integer
+      format: int64
+    default_account_id:
+      type: integer
+      format: int64
+      nullable: true
+    due_day:
+      type: integer
+      minimum: 1
+      maximum: 31
+    is_active:
+      type: boolean
+
+PayRecurringBillRequest:
+  type: object
+  required: [transaction_date, note]
+  properties:
+    amount:
+      type: integer
+      format: int64
+      minimum: 1
+      description: Optional override; defaults to the recurring bill's configured amount.
+    account_id:
+      type: integer
+      format: int64
+      nullable: true
+      description: Optional override; falls back to the bill's `default_account_id`.
+    transaction_date:
+      type: string
+      format: date
+    note:
+      type: string
+      minLength: 1

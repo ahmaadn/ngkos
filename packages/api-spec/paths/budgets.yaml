@@ -1,0 +1,91 @@
+/budgets:
+  get:
+    tags: [Budgets]
+    operationId: listBudgetStatuses
+    summary: List monthly budget statuses
+    description: |
+      Returns computed budget utilization (`limit_amount`, `spent_amount`,
+      `remaining_amount`, `usage_percent`) for the requested month (`YYYY-MM`).
+      Pass `category_id` to retrieve a single category's budget alert/status.
+    parameters:
+      - name: month
+        in: query
+        description: Target month (`YYYY-MM`). Defaults to the server's current month.
+        required: false
+        schema:
+          $ref: "../components/schemas/common.yaml#/MonthKey"
+      - name: category_id
+        in: query
+        description: Optional expense category ID filter.
+        required: false
+        schema:
+          type: integer
+          format: int64
+    responses:
+      "200":
+        description: Budget status list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/budget.yaml#/BudgetStatus"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  put:
+    tags: [Budgets]
+    operationId: upsertBudget
+    summary: Create or update a monthly category budget
+    description: Upserts a monthly spending limit for an `expense` category and returns its updated `BudgetStatus`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/budget.yaml#/UpsertBudgetInput"
+          example:
+            category_id: 2
+            month: "2026-12"
+            limit_amount: 900000
+    responses:
+      "200":
+        description: Budget saved and status returned.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/budget.yaml#/BudgetStatus"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/budgets/{budgetId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/BudgetIdPath"
+
+  delete:
+    tags: [Budgets]
+    operationId: deleteBudget
+    summary: Delete a monthly budget by ID
+    responses:
+      "204":
+        description: Budget deleted.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

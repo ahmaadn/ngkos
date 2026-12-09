@@ -1,0 +1,578 @@
+/plan-groups:
+  get:
+    tags: [Plan Groups]
+    operationId: listPlanGroups
+    summary: List purchase plan groups
+    parameters:
+      - name: include_archived
+        in: query
+        description: Include archived plan groups when `true`.
+        required: false
+        schema:
+          type: boolean
+          default: false
+    responses:
+      "200":
+        description: Plan group list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/plan.yaml#/PlanGroup"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  post:
+    tags: [Plan Groups]
+    operationId: createPlanGroup
+    summary: Create a purchase plan group
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/plan.yaml#/CreatePlanGroupInput"
+          example:
+            name: Setup Desk
+            description: Kebutuhan meja belajar & kerja
+            target_month: "2027-01"
+            sort_order: 1
+    responses:
+      "201":
+        description: Plan group created.
+        headers:
+          Location:
+            description: URI of the newly created plan group.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanGroup"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plan-groups/summaries:
+  get:
+    tags: [Plan Groups]
+    operationId: listPlanGroupSummaries
+    summary: List plan groups with aggregated counts and budget totals
+    parameters:
+      - name: include_archived
+        in: query
+        description: Include archived plan groups when `true`.
+        required: false
+        schema:
+          type: boolean
+          default: false
+    responses:
+      "200":
+        description: Plan group summaries.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/plan.yaml#/PlanGroupSummary"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plan-groups/{groupId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/PlanGroupIdPath"
+
+  get:
+    tags: [Plan Groups]
+    operationId: getPlanGroupById
+    summary: Get a plan group by ID
+    responses:
+      "200":
+        description: Plan group details.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanGroup"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  patch:
+    tags: [Plan Groups]
+    operationId: updatePlanGroup
+    summary: Update or archive/unarchive a plan group
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/plan.yaml#/UpdatePlanGroupInput"
+    responses:
+      "200":
+        description: Plan group updated.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanGroup"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  delete:
+    tags: [Plan Groups]
+    operationId: deletePlanGroup
+    summary: Delete a plan group
+    description: Deletes the group while keeping its plans intact as ungrouped (`group_id = null`).
+    responses:
+      "204":
+        description: Plan group deleted.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plans:
+  get:
+    tags: [Plans]
+    operationId: listPlans
+    summary: List purchase plans with metadata and links
+    description: |
+      Returns purchase plans ordered by status (`planned` -> `bought` -> `skipped`),
+      priority (`high` -> `medium` -> `low`), target date, and ID descending.
+    parameters:
+      - name: group_id
+        in: query
+        description: Filter by numeric group ID or `"ungrouped"` for plans without a group.
+        required: false
+        schema:
+          type: string
+          example: "1"
+      - name: status
+        in: query
+        required: false
+        schema:
+          $ref: "../components/schemas/common.yaml#/PlanStatus"
+      - name: priority
+        in: query
+        required: false
+        schema:
+          $ref: "../components/schemas/common.yaml#/PlanPriority"
+      - name: search
+        in: query
+        description: Search text across plan name, note, category, group, and attached link titles/URLs.
+        required: false
+        schema:
+          type: string
+      - name: include_archived_groups
+        in: query
+        description: Include plans belonging to archived groups when `true`.
+        required: false
+        schema:
+          type: boolean
+          default: false
+    responses:
+      "200":
+        description: Purchase plan list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/plan.yaml#/PlanDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  post:
+    tags: [Plans]
+    operationId: createPlan
+    summary: Create a purchase plan
+    description: Creates a new purchase plan in `planned` status, optionally attaching initial `links`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/plan.yaml#/CreatePlanInput"
+          example:
+            group_id: 1
+            name: Lampu Meja LED
+            quantity: 1
+            min_budget: 150000
+            max_budget: 250000
+            priority: medium
+            category_id: 7
+            account_id: 2
+            target_date: "2026-12-25"
+            note: Cari yang warm white
+            links:
+              - title: Tokopedia Official
+                url: https://tokopedia.com/example/lampu-meja
+                listed_price: 185000
+                is_primary: true
+    responses:
+      "201":
+        description: Purchase plan created.
+        headers:
+          Location:
+            description: URI of the newly created plan.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plans/{planId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/PlanIdPath"
+
+  get:
+    tags: [Plans]
+    operationId: getPlanById
+    summary: Get a purchase plan and its links
+    responses:
+      "200":
+        description: Purchase plan detail.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  patch:
+    tags: [Plans]
+    operationId: updatePlan
+    summary: Partially update a purchase plan
+    description: |
+      Updates plan attributes and optionally replaces attached `links` when `links` is provided.
+      Nullable fields (`group_id`, `max_budget`, `category_id`, `account_id`, `target_date`)
+      can be cleared explicitly by passing `null`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/plan.yaml#/UpdatePlanInput"
+    responses:
+      "200":
+        description: Purchase plan updated.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  delete:
+    tags: [Plans]
+    operationId: deletePlan
+    summary: Delete a purchase plan
+    description: Deletes the plan and cascades deletion to all attached `plan_links`.
+    responses:
+      "204":
+        description: Purchase plan deleted.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plans/{planId}/buy:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/PlanIdPath"
+
+  post:
+    tags: [Plans]
+    operationId: markPlanBought
+    summary: Mark a plan as bought and optionally record an expense
+    description: |
+      Transitions the plan to `bought` with `actual_price` and `purchased_at`.
+      When `record_transaction` is `true`, creates an `expense` transaction using
+      `account_id` (falling back to the plan's `account_id`) and `category_id`
+      (falling back to the plan's `category_id` or `Lain-lain`).
+      Returns `409 Conflict` if `record_transaction` is `true` and the plan already
+      has a linked `transaction_id`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/plan.yaml#/MarkPlanBoughtInput"
+          example:
+            actual_price: 185000
+            purchased_at: "2026-12-09"
+            account_id: 2
+            record_transaction: true
+            category_id: 7
+            note: Beli lampu meja LED
+    responses:
+      "200":
+        description: Plan marked as bought.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plans/{planId}/skip:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/PlanIdPath"
+
+  post:
+    tags: [Plans]
+    operationId: markPlanSkipped
+    summary: Mark a plan as skipped
+    description: |
+      Transitions the plan to `skipped`, clears `actual_price`, `purchased_at`,
+      and `transaction_id`, and optionally appends/updates the skip reason in `note`.
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/plan.yaml#/MarkPlanSkippedInput"
+    responses:
+      "200":
+        description: Plan marked as skipped.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plans/{planId}/reopen:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/PlanIdPath"
+
+  post:
+    tags: [Plans]
+    operationId: reopenPlan
+    summary: Reopen a bought or skipped plan
+    description: Transitions the plan back to `planned` and resets purchase fields (`actual_price`, `purchased_at`, `transaction_id`).
+    responses:
+      "200":
+        description: Plan reopened.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanDetail"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plans/{planId}/links:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/PlanIdPath"
+
+  get:
+    tags: [Plans]
+    operationId: listPlanLinks
+    summary: List purchase links for a plan
+    description: Returns links attached to `planId`, primary link first. Used by `apps/cli` `plan link list` and `plan show`.
+    responses:
+      "200":
+        description: Plan links list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/plan.yaml#/PlanLink"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  post:
+    tags: [Plans]
+    operationId: addPlanLink
+    summary: Add a purchase link to a plan
+    description: Attaches a single link to `planId`. Automatically becomes primary if the plan has no links yet or `is_primary` is `true`. Used by `apps/cli` `plan link add`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/plan.yaml#/PlanLinkInput"
+    responses:
+      "201":
+        description: Plan link added.
+        headers:
+          Location:
+            description: URI of the newly created link.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanLink"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  put:
+    tags: [Plans]
+    operationId: replacePlanLinks
+    summary: Replace all purchase links for a plan
+    description: "Atomically replaces the link set on `planId` (at most one link may have `is_primary: true`). Used by `apps/web` `replacePlanLinks`."
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [links]
+            properties:
+              links:
+                type: array
+                items:
+                  $ref: "../components/schemas/plan.yaml#/PlanLinkInput"
+    responses:
+      "200":
+        description: Plan links replaced.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/plan.yaml#/PlanLink"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plan-links/{linkId}/primary:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/PlanLinkIdPath"
+
+  post:
+    tags: [Plans]
+    operationId: setPrimaryPlanLink
+    summary: Promote a purchase link to primary
+    description: Marks `linkId` as primary and unmarks any previous primary link on the same plan. Used by `apps/cli` `plan link primary`.
+    responses:
+      "200":
+        description: Primary link updated.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/plan.yaml#/PlanLink"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/plan-links/{linkId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/PlanLinkIdPath"
+
+  delete:
+    tags: [Plans]
+    operationId: deletePlanLink
+    summary: Delete a purchase link
+    description: Deletes a single purchase link by ID. Used by `apps/cli` `plan link rm`.
+    responses:
+      "204":
+        description: Plan link deleted.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

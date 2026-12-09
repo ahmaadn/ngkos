@@ -1,0 +1,178 @@
+/accounts:
+  get:
+    tags: [Accounts]
+    operationId: listAccounts
+    summary: List financial accounts
+    description: Lists accounts ordered by active status and ID.
+    parameters:
+      - name: active_only
+        in: query
+        description: Return only active accounts when `true`.
+        required: false
+        schema:
+          type: boolean
+          default: false
+    responses:
+      "200":
+        description: Account list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/account.yaml#/Account"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  post:
+    tags: [Accounts]
+    operationId: createAccount
+    summary: Create a new financial account
+    description: Creates a cash, bank, or e-wallet account. Account names are unique (case-insensitive).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/account.yaml#/CreateAccountInput"
+          example:
+            name: SeaBank
+            type: bank
+            initial_balance: 500000
+            is_active: true
+    responses:
+      "201":
+        description: Account created.
+        headers:
+          Location:
+            description: URI of the newly created account.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/account.yaml#/Account"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/accounts/balances:
+  get:
+    tags: [Accounts]
+    operationId: getAccountBalances
+    summary: List accounts with computed current balances
+    description: |
+      Computes `current_balance` (`initial_balance + income - expense - transfer_out + transfer_in`)
+      for each account and returns the sum across active accounts as `total_balance`.
+      Used by `apps/web` (Dashboard, Master Data, New Transaction) and `apps/cli` (`saldo`, `akun list`).
+    parameters:
+      - name: include_inactive
+        in: query
+        description: Include inactive accounts in `accounts` list (`total_balance` still sums active accounts).
+        required: false
+        schema:
+          type: boolean
+          default: false
+    responses:
+      "200":
+        description: Account balances and total active balance.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/account.yaml#/AccountBalancesResponse"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/accounts/{accountId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/AccountIdPath"
+
+  get:
+    tags: [Accounts]
+    operationId: getAccountById
+    summary: Get an account by ID
+    responses:
+      "200":
+        description: Account details.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/account.yaml#/Account"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  patch:
+    tags: [Accounts]
+    operationId: updateAccount
+    summary: Update or toggle an account
+    description: Partially updates account fields (`name`, `type`, `initial_balance`, `is_active`).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/account.yaml#/UpdateAccountInput"
+          examples:
+            toggle:
+              summary: Deactivate account
+              value:
+                is_active: false
+            rename:
+              summary: Rename and adjust initial balance
+              value:
+                name: Dompet Utama
+                initial_balance: 250000
+    responses:
+      "200":
+        description: Account updated.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/account.yaml#/Account"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  delete:
+    tags: [Accounts]
+    operationId: deleteAccount
+    summary: Delete an account
+    description: |
+      Permanently deletes an account if it has no linked transactions.
+      Sets `default_account_id = null` on recurring bills and `account_id = null` on plans.
+      Returns `409 Conflict` if referenced by any transaction.
+    responses:
+      "204":
+        description: Account deleted.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

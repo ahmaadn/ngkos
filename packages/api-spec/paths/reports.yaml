@@ -1,0 +1,52 @@
+/reports/dashboard:
+  get:
+    tags: [Reports]
+    operationId: getDashboardSummary
+    summary: Get aggregated monthly cashflow and dashboard summary
+    description: |
+      Computes the full monthly cashflow report for `month` (`YYYY-MM`, defaults to current month),
+      combining all fields needed by `apps/web` `DashboardPage` and `apps/cli` `rekap`.
+    parameters:
+      - name: month
+        in: query
+        description: Target month (`YYYY-MM`). Defaults to the server's current month.
+        required: false
+        schema:
+          $ref: "../components/schemas/common.yaml#/MonthKey"
+    responses:
+      "200":
+        description: Monthly dashboard summary.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/report.yaml#/DashboardSummary"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/reports/monthly-summaries:
+  get:
+    tags: [Reports]
+    operationId: listMonthlySummaries
+    summary: List historical monthly cashflow summaries
+    description: Returns per-month `total_income`, `total_expense`, and `net_cashflow` sorted descending by `month`.
+    responses:
+      "200":
+        description: Monthly summaries list.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [items]
+              properties:
+                items:
+                  type: array
+                  items:
+                    $ref: "../components/schemas/report.yaml#/MonthlySummaryView"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

@@ -1,0 +1,65 @@
+Budget:
+  type: object
+  required: [id, category_id, month, limit_amount]
+  properties:
+    id:
+      type: integer
+      format: int64
+    category_id:
+      type: integer
+      format: int64
+    month:
+      $ref: "./common.yaml#/MonthKey"
+    limit_amount:
+      type: integer
+      format: int64
+      minimum: 1
+
+BudgetStatus:
+  type: object
+  required:
+    - budget_id
+    - month
+    - category_id
+    - category_name
+    - limit_amount
+    - spent_amount
+    - remaining_amount
+    - usage_percent
+  properties:
+    budget_id:
+      type: integer
+      format: int64
+    month:
+      $ref: "./common.yaml#/MonthKey"
+    category_id:
+      type: integer
+      format: int64
+    category_name:
+      type: string
+    limit_amount:
+      type: integer
+      format: int64
+    spent_amount:
+      type: integer
+      format: int64
+    remaining_amount:
+      type: integer
+      format: int64
+    usage_percent:
+      type: number
+      format: double
+
+UpsertBudgetInput:
+  type: object
+  required: [category_id, month, limit_amount]
+  properties:
+    category_id:
+      type: integer
+      format: int64
+    month:
+      $ref: "./common.yaml#/MonthKey"
+    limit_amount:
+      type: integer
+      format: int64
+      minimum: 1

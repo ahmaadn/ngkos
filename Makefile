@@ -1,7 +1,8 @@
 CLI := uv --directory apps/cli
+SPEC := npm --prefix packages/api-spec
 
 .DEFAULT_GOAL := help
-.PHONY: help sync cli tui seed-demo tui-demo test lint fmt hooks-install hooks build-cli clean
+.PHONY: help sync cli tui seed-demo tui-demo test lint fmt hooks-install hooks build-cli swagger api-bundle clean
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -9,6 +10,7 @@ help:
 
 sync:
 	$(CLI) sync
+	$(SPEC) install
 
 cli:
 	$(CLI) run ngkos $(ARGS)
@@ -29,6 +31,7 @@ lint:
 	$(CLI) run ruff check .
 	$(CLI) run ruff format --check .
 	$(CLI) run pyright
+	$(SPEC) run lint
 
 fmt:
 	$(CLI) run ruff format .
@@ -42,6 +45,12 @@ hooks:
 
 build-cli:
 	$(CLI) run python tools/build.py $(ARGS)
+
+swagger:
+	$(SPEC) run swagger
+
+api-bundle:
+	$(SPEC) run bundle
 
 clean:
 	rm -rf apps/cli/dist apps/cli/build apps/cli/*.build apps/cli/*.dist
