@@ -1,6 +1,7 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
 cli_dir := "apps/cli"
+api_dir := "apps/api"
 spec_dir := "packages/api-spec"
 web_dir := "apps/web"
 
@@ -24,8 +25,45 @@ seed-demo *args:
 tui-demo: seed-demo
     uv --directory {{cli_dir}} run ngkos --db .tmp/demo.db tui
 
+api:
+    Set-Location {{api_dir}}; go run ./cmd/api
+
+api-test:
+    Set-Location {{api_dir}}; go test -v ./...
+
+api-vet:
+    Set-Location {{api_dir}}; go vet ./...
+
+api-build:
+    Set-Location {{api_dir}}; go build -ldflags '-s -w' -o bin/ngkos-api.exe ./cmd/api
+
+api-migrate *args:
+    Set-Location {{api_dir}}; go run ./cmd/migrate {{args}}
+
+api-migrate-up:
+    Set-Location {{api_dir}}; go run ./cmd/migrate up
+
+api-migrate-up-seed:
+    Set-Location {{api_dir}}; go run ./cmd/migrate up -seed
+
+api-migrate-down:
+    Set-Location {{api_dir}}; go run ./cmd/migrate down
+
+api-migrate-down-to version="0":
+    Set-Location {{api_dir}}; go run ./cmd/migrate down-to {{version}}
+
+api-migrate-status:
+    Set-Location {{api_dir}}; go run ./cmd/migrate status
+
+api-migrate-version:
+    Set-Location {{api_dir}}; go run ./cmd/migrate version
+
+api-migrate-seed:
+    Set-Location {{api_dir}}; go run ./cmd/migrate seed
+
 test:
     uv --directory {{cli_dir}} run pytest
+    Set-Location {{api_dir}}; go test ./...
 
 lint:
     uv --directory {{cli_dir}} run ruff check .
@@ -34,12 +72,15 @@ lint:
     npm --prefix {{spec_dir}} run lint
     npm --prefix {{web_dir}} run lint
     npm --prefix {{web_dir}} run format:check
+    Set-Location {{api_dir}}; go vet ./...
+    Set-Location {{api_dir}}; $unformatted = gofmt -l .; if ($unformatted) { $unformatted; exit 1 }
 
 fmt:
     uv --directory {{cli_dir}} run ruff format .
     uv --directory {{cli_dir}} run ruff check --fix .
     npm --prefix {{web_dir}} run format
     npm --prefix {{web_dir}} run lint:fix
+    Set-Location {{api_dir}}; gofmt -s -w .
 
 hooks-install:
     uv --directory {{cli_dir}} run pre-commit install
