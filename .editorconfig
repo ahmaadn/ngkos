@@ -21,8 +21,9 @@ max_line_length = off
 indent_style = tab
 indent_size = 4
 
-[*.{tcss,css,yml,yaml,json,jsonc}]
+[*.{ts,tsx,js,jsx,mjs,cjs,html,tcss,css,yml,yaml,json,jsonc}]
 indent_size = 2
+max_line_length = 100
 
 [*.md]
 trim_trailing_whitespace = false
