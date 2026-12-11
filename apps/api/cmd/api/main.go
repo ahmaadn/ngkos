@@ -49,7 +49,6 @@ func run() error {
 		logger.Info("starting ngkos API server",
 			"addr", srv.Addr,
 			"env", cfg.Env,
-			"db_driver", container.DB.Dialect(),
 			"api_version", cfg.APIVersion,
 			"schema_version", cfg.SchemaVersion,
 		)

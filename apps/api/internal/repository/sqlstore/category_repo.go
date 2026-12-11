@@ -18,7 +18,7 @@ type CategoryRepo struct {
 }
 
 // NewCategoryRepo constructs a CategoryRepo backed by db.
-func NewCategoryRepo(db *database.DB) *CategoryRepo {
+func NewCategoryRepo(db database.DB) *CategoryRepo {
 	return &CategoryRepo{store: New(db)}
 }
 
@@ -41,7 +41,7 @@ func (r *CategoryRepo) List(ctx context.Context, categoryType *domain.CategoryTy
 	}
 	query += ` ORDER BY is_active DESC, type ASC, id ASC`
 
-	rows, err := r.store.db.SQL().QueryContext(ctx, r.store.rebind(query), args...)
+	rows, err := r.store.db.SQL().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, mapDBError(err)
 	}
@@ -62,7 +62,7 @@ func (r *CategoryRepo) GetByID(ctx context.Context, id int64) (*domain.Category,
 	var c domain.Category
 	err := r.store.db.SQL().QueryRowContext(
 		ctx,
-		r.store.rebind(`SELECT id, name, type, is_active FROM categories WHERE id = ?`),
+		`SELECT id, name, type, is_active FROM categories WHERE id = ?`,
 		id,
 	).Scan(&c.ID, &c.Name, &c.Type, &c.IsActive)
 	if err != nil {
@@ -77,7 +77,7 @@ func (r *CategoryRepo) Create(ctx context.Context, in domain.CreateCategoryInput
 		return nil, err
 	}
 
-	id, err := r.store.insertReturningID(
+	id, err := r.store.insertID(
 		ctx,
 		`INSERT INTO categories (name, type, is_active) VALUES (?, ?, ?)`,
 		name, in.Type, in.IsActive,
@@ -107,40 +107,25 @@ func (r *CategoryRepo) Update(ctx context.Context, id int64, in domain.UpdateCat
 		return nil, err
 	}
 
-	res, err := r.store.db.SQL().ExecContext(
+	if err := r.store.execAffected(
 		ctx,
-		r.store.rebind(`UPDATE categories SET name = ?, type = ?, is_active = ? WHERE id = ?`),
+		`UPDATE categories SET name = ?, type = ?, is_active = ? WHERE id = ?`,
 		cur.Name, cur.Type, cur.IsActive, id,
-	)
-	if err != nil {
-		return nil, mapDBError(err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return nil, repository.ErrNotFound
+	); err != nil {
+		return nil, err
 	}
 	return r.GetByID(ctx, id)
 }
 
 func (r *CategoryRepo) Delete(ctx context.Context, id int64) error {
-	res, err := r.store.db.SQL().ExecContext(
-		ctx,
-		r.store.rebind(`DELETE FROM categories WHERE id = ?`),
-		id,
-	)
-	if err != nil {
-		return mapDBError(err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return repository.ErrNotFound
-	}
-	return nil
+	return r.store.execAffected(ctx, `DELETE FROM categories WHERE id = ?`, id)
 }
 
 func (r *CategoryRepo) ensureUniqueNameType(ctx context.Context, excludeID int64, name string, catType domain.CategoryType) error {
 	var existingID int64
 	err := r.store.db.SQL().QueryRowContext(
 		ctx,
-		r.store.rebind(`SELECT id FROM categories WHERE LOWER(name) = LOWER(?) AND type = ? AND id != ?`),
+		`SELECT id FROM categories WHERE LOWER(name) = LOWER(?) AND type = ? AND id != ?`,
 		name, catType, excludeID,
 	).Scan(&existingID)
 	if err == nil {

@@ -35,7 +35,6 @@ func testConfig() *config.Config {
 		ShutdownTimeout:   5 * time.Second,
 		LogLevel:          slog.LevelError,
 		Database: config.DatabaseConfig{
-			Driver:          "sqlite",
 			Path:            ":memory:",
 			MaxOpenConns:    1,
 			MaxIdleConns:    1,

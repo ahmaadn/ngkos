@@ -6,26 +6,16 @@ import (
 	"testing"
 
 	"github.com/pressly/goose/v3"
-	_ "modernc.org/sqlite"
 	_ "turso.tech/database/tursogo"
 )
 
 func TestMigrationsUpDownAndSeed(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		driver string
-		dsn    string
-	}{
-		{name: "turso", driver: "turso", dsn: ":memory:"},
-		{name: "sqlite", driver: "sqlite", dsn: ":memory:"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
-			db, err := sql.Open(tc.driver, tc.dsn)
-			if err != nil {
-				t.Fatalf("sql.Open(%s) error: %v", tc.driver, err)
-			}
-			defer db.Close()
+	ctx := context.Background()
+	db, err := sql.Open("turso", ":memory:")
+	if err != nil {
+		t.Fatalf("sql.Open(turso) error: %v", err)
+	}
+	defer db.Close()
 
 			results, err := Up(ctx, db, goose.WithLogger(goose.NopLogger()))
 			if err != nil {
@@ -139,9 +129,7 @@ func TestMigrationsUpDownAndSeed(t *testing.T) {
 			if _, err := DownTo(ctx, db, 0, goose.WithLogger(goose.NopLogger())); err != nil {
 				t.Fatalf("DownTo(0) error: %v", err)
 			}
-			if _, err := Up(ctx, db, goose.WithLogger(goose.NopLogger())); err != nil {
-				t.Fatalf("re-apply Up() error: %v", err)
-			}
-		})
+	if _, err := Up(ctx, db, goose.WithLogger(goose.NopLogger())); err != nil {
+		t.Fatalf("re-apply Up() error: %v", err)
 	}
 }

@@ -11,14 +11,6 @@ import (
 	"time"
 )
 
-// Supported canonical database driver names for DB_DRIVER.
-const (
-	DBDriverSQLite   = "sqlite"
-	DBDriverTurso    = "turso"
-	DBDriverPostgres = "postgres"
-	DBDriverMySQL    = "mysql"
-)
-
 // Config holds the runtime settings for the API server.
 type Config struct {
 	Env               string
@@ -35,19 +27,12 @@ type Config struct {
 	Database          DatabaseConfig
 }
 
-// DatabaseConfig configures the relational database backend (sqlite, turso, postgres, or mysql).
+// DatabaseConfig configures the Turso database connection.
 type DatabaseConfig struct {
-	Driver          string
 	DSN             string
 	Path            string
 	RemoteURL       string
 	AuthToken       string
-	Host            string
-	Port            string
-	User            string
-	Password        string
-	Name            string
-	SSLMode         string
 	MaxOpenConns    int
 	MaxIdleConns    int
 	ConnMaxLifetime time.Duration
@@ -68,64 +53,45 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 		}
 	}
 
-	schemaVersion, err := getInt("SCHEMA_VERSION", 2)
-	if err != nil {
-		return nil, err
-	}
-	if schemaVersion <= 0 {
-		return nil, fmt.Errorf("SCHEMA_VERSION must be greater than 0, got %d", schemaVersion)
-	}
-
-	port := getEnv("PORT", "8000")
+	var p envParser
+	port := p.str("PORT", "8000")
 	if err := validatePort("PORT", port); err != nil {
 		return nil, err
 	}
 
-	readHeaderTimeout, err := getDuration("READ_HEADER_TIMEOUT", 10*time.Second)
-	if err != nil {
-		return nil, err
-	}
-	readTimeout, err := getDuration("READ_TIMEOUT", 15*time.Second)
-	if err != nil {
-		return nil, err
-	}
-	writeTimeout, err := getDuration("WRITE_TIMEOUT", 30*time.Second)
-	if err != nil {
-		return nil, err
-	}
-	idleTimeout, err := getDuration("IDLE_TIMEOUT", 60*time.Second)
-	if err != nil {
-		return nil, err
-	}
-	shutdownTimeout, err := getDuration("SHUTDOWN_TIMEOUT", 10*time.Second)
+	logLevel, err := parseLogLevel(p.str("LOG_LEVEL", "info"))
 	if err != nil {
 		return nil, err
 	}
 
-	logLevel, err := parseLogLevel(getEnv("LOG_LEVEL", "info"))
-	if err != nil {
-		return nil, err
-	}
-
-	dbCfg, err := loadDatabaseConfig()
-	if err != nil {
-		return nil, err
-	}
-
-	return &Config{
-		Env:               getEnv("ENV", "development"),
+	cfg := &Config{
+		Env:               p.str("ENV", "development"),
 		Port:              port,
-		APIVersion:        getEnv("API_VERSION", "1.0.0"),
-		SchemaVersion:     schemaVersion,
-		AllowedOrigins:    splitCSV(getEnv("ALLOWED_ORIGINS", "http://localhost:5173")),
-		ReadHeaderTimeout: readHeaderTimeout,
-		ReadTimeout:       readTimeout,
-		WriteTimeout:      writeTimeout,
-		IdleTimeout:       idleTimeout,
-		ShutdownTimeout:   shutdownTimeout,
+		APIVersion:        p.str("API_VERSION", "1.0.0"),
+		SchemaVersion:     p.intMin("SCHEMA_VERSION", 2, 1),
+		AllowedOrigins:    splitCSV(p.str("ALLOWED_ORIGINS", "http://localhost:5173")),
+		ReadHeaderTimeout: p.duration("READ_HEADER_TIMEOUT", 10*time.Second),
+		ReadTimeout:       p.duration("READ_TIMEOUT", 15*time.Second),
+		WriteTimeout:      p.duration("WRITE_TIMEOUT", 30*time.Second),
+		IdleTimeout:       p.duration("IDLE_TIMEOUT", 60*time.Second),
+		ShutdownTimeout:   p.duration("SHUTDOWN_TIMEOUT", 10*time.Second),
 		LogLevel:          logLevel,
-		Database:          dbCfg,
-	}, nil
+		Database: DatabaseConfig{
+			DSN:             p.str("DB_DSN", p.str("DATABASE_URL", "")),
+			Path:            p.str("DB_PATH", "./data/ngkos.db"),
+			RemoteURL:       p.str("TURSO_DATABASE_URL", p.str("DB_REMOTE_URL", "")),
+			AuthToken:       p.str("TURSO_AUTH_TOKEN", p.str("DB_AUTH_TOKEN", "")),
+			MaxOpenConns:    p.intMin("DB_MAX_OPEN_CONNS", 1, 1),
+			MaxIdleConns:    p.intMin("DB_MAX_IDLE_CONNS", 1, 0),
+			ConnMaxLifetime: p.duration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
+			PingTimeout:     p.duration("DB_PING_TIMEOUT", 5*time.Second),
+			AutoMigrate:     p.bool("DB_AUTO_MIGRATE", true),
+		},
+	}
+	if p.err != nil {
+		return nil, p.err
+	}
+	return cfg, nil
 }
 
 // Addr returns the TCP listen address in ":port" form.
@@ -133,103 +99,71 @@ func (c *Config) Addr() string {
 	return ":" + c.Port
 }
 
-func loadDatabaseConfig() (DatabaseConfig, error) {
-	driver, err := NormalizeDBDriver(getEnv("DB_DRIVER", DBDriverSQLite))
-	if err != nil {
-		return DatabaseConfig{}, err
-	}
-
-	defaultPort := ""
-	defaultUser := ""
-	defaultMaxOpen := 25
-	defaultMaxIdle := 5
-
-	switch driver {
-	case DBDriverSQLite, DBDriverTurso:
-		defaultMaxOpen = 1
-		defaultMaxIdle = 1
-	case DBDriverPostgres:
-		defaultPort = "5432"
-		defaultUser = "postgres"
-	case DBDriverMySQL:
-		defaultPort = "3306"
-		defaultUser = "root"
-	}
-
-	dbPort := getEnv("DB_PORT", defaultPort)
-	if dbPort != "" {
-		if err := validatePort("DB_PORT", dbPort); err != nil {
-			return DatabaseConfig{}, err
-		}
-	}
-
-	maxOpen, err := getInt("DB_MAX_OPEN_CONNS", defaultMaxOpen)
-	if err != nil {
-		return DatabaseConfig{}, err
-	}
-	if maxOpen <= 0 {
-		return DatabaseConfig{}, fmt.Errorf("DB_MAX_OPEN_CONNS must be greater than 0, got %d", maxOpen)
-	}
-
-	maxIdle, err := getInt("DB_MAX_IDLE_CONNS", defaultMaxIdle)
-	if err != nil {
-		return DatabaseConfig{}, err
-	}
-	if maxIdle < 0 {
-		return DatabaseConfig{}, fmt.Errorf("DB_MAX_IDLE_CONNS must be >= 0, got %d", maxIdle)
-	}
-
-	connMaxLifetime, err := getDuration("DB_CONN_MAX_LIFETIME", 5*time.Minute)
-	if err != nil {
-		return DatabaseConfig{}, err
-	}
-	pingTimeout, err := getDuration("DB_PING_TIMEOUT", 5*time.Second)
-	if err != nil {
-		return DatabaseConfig{}, err
-	}
-	autoMigrate, err := getBool("DB_AUTO_MIGRATE", true)
-	if err != nil {
-		return DatabaseConfig{}, err
-	}
-
-	dsn := getEnv("DB_DSN", getEnv("DATABASE_URL", ""))
-	remoteURL := getEnv("TURSO_DATABASE_URL", getEnv("DB_REMOTE_URL", ""))
-	authToken := getEnv("TURSO_AUTH_TOKEN", getEnv("DB_AUTH_TOKEN", ""))
-
-	return DatabaseConfig{
-		Driver:          driver,
-		DSN:             dsn,
-		Path:            getEnv("DB_PATH", "./data/ngkos.db"),
-		RemoteURL:       remoteURL,
-		AuthToken:       authToken,
-		Host:            getEnv("DB_HOST", "localhost"),
-		Port:            dbPort,
-		User:            getEnv("DB_USER", defaultUser),
-		Password:        os.Getenv("DB_PASSWORD"),
-		Name:            getEnv("DB_NAME", "ngkos"),
-		SSLMode:         getEnv("DB_SSLMODE", "disable"),
-		MaxOpenConns:    maxOpen,
-		MaxIdleConns:    maxIdle,
-		ConnMaxLifetime: connMaxLifetime,
-		PingTimeout:     pingTimeout,
-		AutoMigrate:     autoMigrate,
-	}, nil
+type envParser struct {
+	err error
 }
 
-// NormalizeDBDriver normalizes a configured driver string or alias to a canonical DB_DRIVER value.
-func NormalizeDBDriver(raw string) (string, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "", DBDriverSQLite, "sqlite3":
-		return DBDriverSQLite, nil
-	case DBDriverTurso, "libsql":
-		return DBDriverTurso, nil
-	case DBDriverPostgres, "postgresql", "pg", "pgx":
-		return DBDriverPostgres, nil
-	case DBDriverMySQL:
-		return DBDriverMySQL, nil
-	default:
-		return "", fmt.Errorf("DB_DRIVER must be one of sqlite, turso, postgres, mysql; got %q", raw)
+func (p *envParser) str(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
 	}
+	return fallback
+}
+
+func (p *envParser) intMin(key string, fallback, minVal int) int {
+	if p.err != nil {
+		return 0
+	}
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil {
+		p.err = fmt.Errorf("%s must be an integer: %w", key, err)
+		return 0
+	}
+	if v < minVal {
+		if minVal == 1 {
+			p.err = fmt.Errorf("%s must be greater than 0, got %d", key, v)
+		} else {
+			p.err = fmt.Errorf("%s must be >= %d, got %d", key, minVal, v)
+		}
+		return 0
+	}
+	return v
+}
+
+func (p *envParser) bool(key string, fallback bool) bool {
+	if p.err != nil {
+		return false
+	}
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.ParseBool(raw)
+	if err != nil {
+		p.err = fmt.Errorf("%s must be a boolean: %w", key, err)
+		return false
+	}
+	return v
+}
+
+func (p *envParser) duration(key string, fallback time.Duration) time.Duration {
+	if p.err != nil {
+		return 0
+	}
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		p.err = fmt.Errorf("%s must be a positive duration (e.g. 10s), got %q", key, raw)
+		return 0
+	}
+	return d
 }
 
 func validatePort(key, port string) error {
@@ -238,49 +172,6 @@ func validatePort(key, port string) error {
 		return fmt.Errorf("%s must be a valid TCP port (1-65535), got %q", key, port)
 	}
 	return nil
-}
-
-func getEnv(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
-	}
-	return fallback
-}
-
-func getInt(key string, fallback int) (int, error) {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback, nil
-	}
-	v, err := strconv.Atoi(raw)
-	if err != nil {
-		return 0, fmt.Errorf("%s must be an integer: %w", key, err)
-	}
-	return v, nil
-}
-
-func getBool(key string, fallback bool) (bool, error) {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback, nil
-	}
-	v, err := strconv.ParseBool(raw)
-	if err != nil {
-		return false, fmt.Errorf("%s must be a boolean: %w", key, err)
-	}
-	return v, nil
-}
-
-func getDuration(key string, fallback time.Duration) (time.Duration, error) {
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback, nil
-	}
-	d, err := time.ParseDuration(raw)
-	if err != nil || d <= 0 {
-		return 0, fmt.Errorf("%s must be a positive duration (e.g. 10s), got %q", key, raw)
-	}
-	return d, nil
 }
 
 func parseLogLevel(raw string) (slog.Level, error) {

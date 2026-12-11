@@ -61,12 +61,9 @@ func run(args []string) error {
 	}
 	defer db.Close()
 
-	if !db.Dialect().IsSQLiteCompatible() {
-		return fmt.Errorf("goose migrations only support turso/sqlite drivers, got %q", db.Dialect())
-	}
-
-	if syncDB := db.Sync(); syncDB != nil {
-		if _, err := syncDB.Pull(ctx); err != nil {
+	syncer, hasSync := db.(database.Syncer)
+	if hasSync {
+		if _, err := syncer.Pull(ctx); err != nil {
 			return fmt.Errorf("pull turso sync state: %w", err)
 		}
 	}
@@ -150,11 +147,9 @@ func run(args []string) error {
 		return fmt.Errorf("unknown command %q (expected: up, down, down-to <ver>, status, version, seed)", cmd)
 	}
 
-	if mutated {
-		if syncDB := db.Sync(); syncDB != nil {
-			if err := syncDB.Push(ctx); err != nil {
-				return fmt.Errorf("push turso sync state: %w", err)
-			}
+	if mutated && hasSync {
+		if err := syncer.Push(ctx); err != nil {
+			return fmt.Errorf("push turso sync state: %w", err)
 		}
 	}
 

@@ -19,7 +19,7 @@ import (
 type Container struct {
 	Config     *config.Config
 	Logger     *slog.Logger
-	DB         *database.DB
+	DB         database.DB
 	Categories repository.CategoryRepository
 	Handler    http.Handler
 }

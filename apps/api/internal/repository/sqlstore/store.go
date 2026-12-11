@@ -1,4 +1,4 @@
-// Package sqlstore implements repository interfaces on top of database/sql across SQLite, Turso, PostgreSQL, and MySQL.
+// Package sqlstore implements repository interfaces on top of database/sql for SQLite and Turso.
 package sqlstore
 
 import (
@@ -6,46 +6,36 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 
-	"github.com/go-sql-driver/mysql"
-	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/pressly/goose/v3"
 	turso "turso.tech/database/tursogo"
 
 	"ngkos/api/internal/database"
 	"ngkos/api/internal/repository"
+	"ngkos/api/migrations"
 )
 
-// Store wraps database.DB with dialect-aware query helpers.
+// Store wraps database.DB with SQLite/Turso query and error helpers.
 type Store struct {
-	db *database.DB
+	db database.DB
 }
 
 // New constructs a Store backed by db.
-func New(db *database.DB) *Store {
+func New(db database.DB) *Store {
 	return &Store{db: db}
 }
 
-func (s *Store) dialect() database.Dialect {
-	return s.db.Dialect()
-}
-
-func (s *Store) rebind(query string) string {
-	return rebindQuery(s.dialect(), query)
-}
-
-func (s *Store) insertReturningID(ctx context.Context, query string, args ...any) (int64, error) {
-	if s.dialect() == database.DialectPostgres {
-		var id int64
-		err := s.db.SQL().QueryRowContext(ctx, s.rebind(query+" RETURNING id"), args...).Scan(&id)
-		if err != nil {
-			return 0, mapDBError(err)
-		}
-		return id, nil
+// Migrate applies embedded Goose SQL migrations to db.
+func Migrate(ctx context.Context, db database.DB) error {
+	if _, err := migrations.Up(ctx, db.SQL(), goose.WithLogger(goose.NopLogger())); err != nil {
+		return fmt.Errorf("run goose migrations: %w", err)
 	}
+	return nil
+}
 
-	res, err := s.db.SQL().ExecContext(ctx, s.rebind(query), args...)
+func (s *Store) insertID(ctx context.Context, query string, args ...any) (int64, error) {
+	res, err := s.db.SQL().ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, mapDBError(err)
 	}
@@ -56,39 +46,15 @@ func (s *Store) insertReturningID(ctx context.Context, query string, args ...any
 	return id, nil
 }
 
-// rebindQuery converts '?' bind placeholders to '$1, $2, ...' for PostgreSQL while skipping quoted literals.
-func rebindQuery(dialect database.Dialect, query string) string {
-	if dialect != database.DialectPostgres {
-		return query
+func (s *Store) execAffected(ctx context.Context, query string, args ...any) error {
+	res, err := s.db.SQL().ExecContext(ctx, query, args...)
+	if err != nil {
+		return mapDBError(err)
 	}
-
-	var b strings.Builder
-	b.Grow(len(query) + 16)
-	inSingleQuote := false
-	param := 1
-
-	for i := 0; i < len(query); i++ {
-		ch := query[i]
-		if ch == '\'' {
-			if inSingleQuote && i+1 < len(query) && query[i+1] == '\'' {
-				b.WriteByte(ch)
-				b.WriteByte(query[i+1])
-				i++
-				continue
-			}
-			inSingleQuote = !inSingleQuote
-			b.WriteByte(ch)
-			continue
-		}
-		if ch == '?' && !inSingleQuote {
-			b.WriteByte('$')
-			b.WriteString(strconv.Itoa(param))
-			param++
-			continue
-		}
-		b.WriteByte(ch)
+	if n, _ := res.RowsAffected(); n == 0 {
+		return repository.ErrNotFound
 	}
-	return b.String()
+	return nil
 }
 
 func mapDBError(err error) error {
@@ -97,26 +63,6 @@ func mapDBError(err error) error {
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return repository.ErrNotFound
-	}
-
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) {
-		switch pgErr.Code {
-		case "23505":
-			return fmt.Errorf("%w: %s", repository.ErrConflict, pgErr.Message)
-		case "23503":
-			return fmt.Errorf("%w: %s", repository.ErrForeignKey, pgErr.Message)
-		}
-	}
-
-	var myErr *mysql.MySQLError
-	if errors.As(err, &myErr) {
-		switch myErr.Number {
-		case 1062:
-			return fmt.Errorf("%w: %s", repository.ErrConflict, myErr.Message)
-		case 1451, 1452:
-			return fmt.Errorf("%w: %s", repository.ErrForeignKey, myErr.Message)
-		}
 	}
 
 	msg := strings.ToLower(err.Error())
