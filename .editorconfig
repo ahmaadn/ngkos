@@ -12,6 +12,15 @@ trim_trailing_whitespace = true
 indent_size = 4
 max_line_length = 100
 
+[*.go]
+indent_style = tab
+indent_size = 4
+max_line_length = off
+
+[{go.mod,go.work}]
+indent_style = tab
+indent_size = 4
+
 [*.{tcss,css,yml,yaml,json,jsonc}]
 indent_size = 2
 

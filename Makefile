@@ -1,8 +1,9 @@
 CLI := uv --directory apps/cli
+API := $(MAKE) -C apps/api
 SPEC := npm --prefix packages/api-spec
 
 .DEFAULT_GOAL := help
-.PHONY: help sync cli tui seed-demo tui-demo test lint fmt hooks-install hooks build-cli swagger api-bundle clean
+.PHONY: help sync cli tui seed-demo tui-demo api api-test api-vet api-build api-migrate-up api-migrate-up-seed api-migrate-down api-migrate-down-to api-migrate-status api-migrate-version api-migrate-seed test lint fmt hooks-install hooks build-cli swagger api-bundle clean
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -24,18 +25,55 @@ seed-demo:
 tui-demo: seed-demo
 	$(CLI) run ngkos --db .tmp/demo.db tui
 
+api:
+	$(API) run
+
+api-test:
+	$(API) test
+
+api-vet:
+	$(API) vet
+
+api-build:
+	$(API) build
+
+api-migrate-up:
+	$(API) migrate-up
+
+api-migrate-up-seed:
+	$(API) migrate-up-seed
+
+api-migrate-down:
+	$(API) migrate-down
+
+api-migrate-down-to:
+	$(API) migrate-down-to VERSION=$(or $(VERSION),0)
+
+api-migrate-status:
+	$(API) migrate-status
+
+api-migrate-version:
+	$(API) migrate-version
+
+api-migrate-seed:
+	$(API) migrate-seed
+
 test:
 	$(CLI) run pytest
+	$(API) test
 
 lint:
 	$(CLI) run ruff check .
 	$(CLI) run ruff format --check .
 	$(CLI) run pyright
 	$(SPEC) run lint
+	$(API) vet
+	@unformatted="$$(gofmt -l apps/api)"; if [ -n "$$unformatted" ]; then echo "$$unformatted"; exit 1; fi
 
 fmt:
 	$(CLI) run ruff format .
 	$(CLI) run ruff check --fix .
+	$(API) fmt
 
 hooks-install:
 	$(CLI) run pre-commit install
