@@ -34,5 +34,5 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	httpx.JSON(w, http.StatusOK, status)
+	httpx.Ok(w, status)
 }

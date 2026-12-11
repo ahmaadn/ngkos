@@ -47,7 +47,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, ListResponse{Items: items})
+	httpx.Ok(w, ListResponse{Items: items})
 }
 
 // Create handles POST /api/v1/categories.
@@ -65,7 +65,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Location", fmt.Sprintf("/api/v1/categories/%d", cat.ID))
-	httpx.JSON(w, http.StatusCreated, cat)
+	httpx.Created(w, cat)
 }
 
 // GetByID handles GET /api/v1/categories/{categoryId}.
@@ -80,7 +80,7 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, cat)
+	httpx.Ok(w, cat)
 }
 
 // Update handles PATCH /api/v1/categories/{categoryId}.
@@ -101,7 +101,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, r, err)
 		return
 	}
-	httpx.JSON(w, http.StatusOK, cat)
+	httpx.Ok(w, cat)
 }
 
 // Delete handles DELETE /api/v1/categories/{categoryId}.
@@ -115,7 +115,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, r, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	httpx.NoContent(w)
 }
 
 func (h *Handler) handleError(w http.ResponseWriter, r *http.Request, err error) {
