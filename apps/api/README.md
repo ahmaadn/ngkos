@@ -14,10 +14,11 @@ apps/api/
 ├── migrations/
 │   ├── 00001_initial_schema.sql    # Goose v1 schema (accounts, categories, recurring_bills, transactions, budgets, views)
 │   ├── 00002_plans_schema.sql      # Goose v2 schema (plan_groups, plans, plan_links, views)
+│   ├── 00003_user_schema.sql       # Goose v3 schema (users, books, book_id relations, views)
 │   ├── migrations.go               # Embedded Goose provider & seed helpers
 │   ├── migrations_test.go
 │   └── seeds/
-│       └── seed.sql                # Default accounts & categories seed data
+│       └── seed.sql                # Default user, book, accounts & categories seed data
 ├── internal/
 │   ├── app/
 │   │   ├── app.go                  # Dependency injection / wiring container
@@ -75,10 +76,12 @@ apps/api/
 Database menggunakan **Turso** (`turso.tech/database/tursogo`, tanpa CGO):
 
 ```env
-# Lokal saja:
+# Lokal saja (mode sync nonaktif secara default):
 DB_PATH=./data/ngkos.db
+DB_SYNC_ENABLED=false
 
 # Atau local-first + sync ke Turso Cloud:
+# DB_SYNC_ENABLED=true
 # TURSO_DATABASE_URL=libsql://your-db-name.turso.io
 # TURSO_AUTH_TOKEN=your-turso-auth-token
 ```
@@ -121,3 +124,7 @@ go run ./cmd/migrate down
 go run ./cmd/migrate down-to 0
 go run ./cmd/migrate version
 ```
+
+> **Catatan Turso Cloud Sync (`TURSO_DATABASE_URL`)**:
+> - Hindari `DROP TABLE` + `ALTER TABLE ... RENAME TO` pada tabel yang sudah tersinkronisasi di migrasi `-- +goose Up` karena dapat memicu error saat `TursoSyncDb.Push()`. Gunakan `ALTER TABLE ... ADD COLUMN` untuk migrasi skema tambahan.
+> - Jika `Push()` pernah gagal di tengah migrasi, pastikan state remote sudah bersih, hapus cache replica lokal (`apps/api/data/ngkos.db*`), lalu jalankan ulang `go run ./cmd/migrate up`.

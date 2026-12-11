@@ -14,7 +14,7 @@ func clearConfigEnv(t *testing.T) {
 		"PORT", "ENV", "API_VERSION", "SCHEMA_VERSION", "ALLOWED_ORIGINS", "LOG_LEVEL",
 		"DB_DSN", "DATABASE_URL", "DB_PATH",
 		"TURSO_DATABASE_URL", "DB_REMOTE_URL", "TURSO_AUTH_TOKEN", "DB_AUTH_TOKEN",
-		"DB_MAX_OPEN_CONNS", "DB_MAX_IDLE_CONNS", "DB_CONN_MAX_LIFETIME", "DB_PING_TIMEOUT", "DB_AUTO_MIGRATE",
+		"DB_SYNC_ENABLED", "DB_MAX_OPEN_CONNS", "DB_MAX_IDLE_CONNS", "DB_CONN_MAX_LIFETIME", "DB_PING_TIMEOUT", "DB_AUTO_MIGRATE",
 	}
 	for _, k := range keys {
 		t.Setenv(k, "")
@@ -49,6 +49,9 @@ func TestLoadFromDefaults(t *testing.T) {
 	if cfg.Database.Path != "./data/ngkos.db" {
 		t.Fatalf("Database.Path = %q, want ./data/ngkos.db", cfg.Database.Path)
 	}
+	if cfg.Database.SyncEnabled {
+		t.Fatal("expected Database.SyncEnabled to default to false")
+	}
 	if cfg.Database.MaxOpenConns != 1 || cfg.Database.MaxIdleConns != 1 {
 		t.Fatalf("pool defaults = (%d, %d), want (1, 1)", cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns)
 	}
@@ -58,12 +61,13 @@ func TestLoadFromTursoSyncConfig(t *testing.T) {
 	clearConfigEnv(t)
 	t.Setenv("TURSO_DATABASE_URL", "libsql://ngkos-demo.turso.io")
 	t.Setenv("TURSO_AUTH_TOKEN", "tok_123")
+	t.Setenv("DB_SYNC_ENABLED", "true")
 
 	cfg, err := LoadFrom("")
 	if err != nil {
 		t.Fatalf("LoadFrom() error: %v", err)
 	}
-	if cfg.Database.RemoteURL != "libsql://ngkos-demo.turso.io" || cfg.Database.AuthToken != "tok_123" {
+	if !cfg.Database.SyncEnabled || cfg.Database.RemoteURL != "libsql://ngkos-demo.turso.io" || cfg.Database.AuthToken != "tok_123" {
 		t.Fatalf("unexpected turso sync config: %+v", cfg.Database)
 	}
 }

@@ -37,7 +37,7 @@ func openTurso(ctx context.Context, cfg config.DatabaseConfig) (*TursoDB, error)
 		err    error
 	)
 
-	if remoteURL := strings.TrimSpace(cfg.RemoteURL); remoteURL != "" {
+	if remoteURL := strings.TrimSpace(cfg.RemoteURL); cfg.SyncEnabled && remoteURL != "" {
 		syncDB, err = turso.NewTursoSyncDb(ctx, turso.TursoSyncDbConfig{
 			Path:      dsn,
 			RemoteUrl: remoteURL,

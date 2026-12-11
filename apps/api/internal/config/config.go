@@ -33,6 +33,7 @@ type DatabaseConfig struct {
 	Path            string
 	RemoteURL       string
 	AuthToken       string
+	SyncEnabled     bool
 	MaxOpenConns    int
 	MaxIdleConns    int
 	ConnMaxLifetime time.Duration
@@ -81,6 +82,7 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 			Path:            p.str("DB_PATH", "./data/ngkos.db"),
 			RemoteURL:       p.str("TURSO_DATABASE_URL", p.str("DB_REMOTE_URL", "")),
 			AuthToken:       p.str("TURSO_AUTH_TOKEN", p.str("DB_AUTH_TOKEN", "")),
+			SyncEnabled:     p.bool("DB_SYNC_ENABLED", false),
 			MaxOpenConns:    p.intMin("DB_MAX_OPEN_CONNS", 1, 1),
 			MaxIdleConns:    p.intMin("DB_MAX_IDLE_CONNS", 1, 0),
 			ConnMaxLifetime: p.duration("DB_CONN_MAX_LIFETIME", 5*time.Minute),

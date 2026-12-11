@@ -81,4 +81,29 @@ func TestOpenTursoLocal(t *testing.T) {
 			t.Fatalf("Ping() error: %v", err)
 		}
 	})
+
+	t.Run("sync disabled ignores remote url", func(t *testing.T) {
+		db, err := Open(ctx, config.DatabaseConfig{
+			Path:            ":memory:",
+			RemoteURL:       "libsql://ngkos-demo.turso.io",
+			AuthToken:       "tok_123",
+			SyncEnabled:     false,
+			MaxOpenConns:    1,
+			MaxIdleConns:    1,
+			ConnMaxLifetime: time.Minute,
+			PingTimeout:     5 * time.Second,
+		})
+		if err != nil {
+			t.Fatalf("Open() error: %v", err)
+		}
+		defer db.Close()
+
+		tdb, ok := db.(*TursoDB)
+		if !ok {
+			t.Fatalf("expected *TursoDB, got %T", db)
+		}
+		if tdb.HasSync() {
+			t.Fatal("expected HasSync() to be false when SyncEnabled is false")
+		}
+	})
 }
