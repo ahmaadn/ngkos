@@ -27,28 +27,34 @@ apps/api/
 │   │   └── config_test.go
 │   ├── database/
 │   │   ├── database.go             # DB & Syncer interface and Open entrypoint
+│   │   ├── errors.go               # ErrNotFound, ErrConflict, ErrForeignKey
+│   │   ├── store.go                # Store helpers, Goose migrate, & error mapping
 │   │   ├── turso.go                # TursoDB implementation (local & Turso Cloud sync)
 │   │   └── database_test.go
-│   ├── domain/
-│   │   └── category.go             # Category entity & input types
-│   ├── handler/
-│   │   ├── category.go             # Category CRUD HTTP handlers
-│   │   └── health.go               # GET /api/v1/health handler
 │   ├── http/
 │   │   ├── httpx/
 │   │   │   ├── response.go         # JSON & ErrorResponse helpers
-│   │   │   └── response_test.go
+│   │   │   ├── response_test.go
+│   │   │   ├── validate.go         # Shared validator/v10 & path param helpers
+│   │   │   └── validate_test.go
 │   │   ├── middleware/
 │   │   │   └── middleware.go       # Recover, RequestID, slog Logger, CORS
 │   │   └── router/
-│   │       └── router.go           # /api/v1 ServeMux route registration
-│   └── repository/
-│       ├── category.go             # CategoryRepository interface
-│       ├── errors.go               # ErrNotFound, ErrConflict, ErrForeignKey
-│       └── sqlstore/
-│           ├── category_repo.go    # CategoryRepository SQL implementation
-│           ├── category_repo_test.go
-│           └── store.go            # Store helpers, Goose migrate, & error mapping
+│   │       └── router.go           # /api/v1 ServeMux module route registration
+│   └── modules/
+│       ├── categories/
+│       │   ├── handler.go          # Category CRUD HTTP handlers & route registration
+│       │   ├── model.go            # Category entities, DTOs, & validation tags
+│       │   ├── repository.go       # Category Repository interface & SQL implementation
+│       │   ├── repository_test.go
+│       │   ├── service.go          # Category business logic & validation orchestration
+│       │   ├── validation.go       # validator/v10 request/query validation
+│       │   └── validation_test.go
+│       └── health/
+│           ├── handler.go          # GET /api/v1/health handler & route registration
+│           ├── model.go            # Health Status payload
+│           ├── repository.go       # Pinger interface
+│           └── service.go          # Health check service
 ├── .env.example
 ├── .gitignore
 ├── Makefile

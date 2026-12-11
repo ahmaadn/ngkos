@@ -1,19 +1,22 @@
-// Package router wires HTTP endpoints and global middleware.
+// Package router wires module HTTP endpoints and global middleware.
 package router
 
 import (
 	"log/slog"
 	"net/http"
 
-	"ngkos/api/internal/handler"
 	"ngkos/api/internal/http/httpx"
 	"ngkos/api/internal/http/middleware"
 )
 
-// Dependencies holds the handlers and middleware configuration required by the router.
+// RouteRegistrar registers a module's HTTP routes onto a ServeMux.
+type RouteRegistrar interface {
+	RegisterRoutes(mux *http.ServeMux)
+}
+
+// Dependencies holds the module route registrars and middleware configuration required by the router.
 type Dependencies struct {
-	Health         *handler.HealthHandler
-	Categories     *handler.CategoryHandler
+	Modules        []RouteRegistrar
 	Logger         *slog.Logger
 	AllowedOrigins []string
 }
@@ -21,14 +24,10 @@ type Dependencies struct {
 // New constructs the root http.Handler mounted at /api/v1 with global middleware.
 func New(deps Dependencies) http.Handler {
 	v1 := http.NewServeMux()
-	v1.HandleFunc("GET /health", deps.Health.Get)
-
-	if deps.Categories != nil {
-		v1.HandleFunc("GET /categories", deps.Categories.List)
-		v1.HandleFunc("POST /categories", deps.Categories.Create)
-		v1.HandleFunc("GET /categories/{categoryId}", deps.Categories.GetByID)
-		v1.HandleFunc("PATCH /categories/{categoryId}", deps.Categories.Update)
-		v1.HandleFunc("DELETE /categories/{categoryId}", deps.Categories.Delete)
+	for _, m := range deps.Modules {
+		if m != nil {
+			m.RegisterRoutes(v1)
+		}
 	}
 
 	v1.HandleFunc("/", notFound)

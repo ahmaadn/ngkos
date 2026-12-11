@@ -1,5 +1,4 @@
-// Package repository defines persistence abstractions and sentinel errors decoupled from storage drivers.
-package repository
+package database
 
 import "errors"
 

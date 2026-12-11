@@ -1,4 +1,4 @@
-// Package app wires application dependencies and builds the HTTP server.
+// Package app wires application modules and builds the HTTP server.
 package app
 
 import (
@@ -9,10 +9,9 @@ import (
 
 	"ngkos/api/internal/config"
 	"ngkos/api/internal/database"
-	"ngkos/api/internal/handler"
 	"ngkos/api/internal/http/router"
-	"ngkos/api/internal/repository"
-	"ngkos/api/internal/repository/sqlstore"
+	"ngkos/api/internal/modules/categories"
+	"ngkos/api/internal/modules/health"
 )
 
 // Container holds the wired application components.
@@ -20,7 +19,7 @@ type Container struct {
 	Config     *config.Config
 	Logger     *slog.Logger
 	DB         database.DB
-	Categories repository.CategoryRepository
+	Categories categories.Repository
 	Handler    http.Handler
 }
 
@@ -39,21 +38,25 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 	}
 
 	if cfg.Database.AutoMigrate {
-		if err := sqlstore.Migrate(ctx, db); err != nil {
+		if err := database.Migrate(ctx, db); err != nil {
 			_ = db.Close()
 			return nil, fmt.Errorf("migrate database: %w", err)
 		}
 	}
-	// Repository
-	categoryRepo := sqlstore.NewCategoryRepo(db)
 
-	// Handler
-	healthHandler := handler.NewHealthHandler(cfg.APIVersion, cfg.SchemaVersion, db)
-	categoryHandler := handler.NewCategoryHandler(categoryRepo, logger)
+	// Modules
+	categoryRepo := categories.NewRepository(db)
+	categorySvc := categories.NewService(categoryRepo)
+	categoryHandler := categories.NewHandler(categorySvc, logger)
+
+	healthSvc := health.NewService(cfg.APIVersion, cfg.SchemaVersion, db)
+	healthHandler := health.NewHandler(healthSvc)
 
 	httpHandler := router.New(router.Dependencies{
-		Health:         healthHandler,
-		Categories:     categoryHandler,
+		Modules: []router.RouteRegistrar{
+			healthHandler,
+			categoryHandler,
+		},
 		Logger:         logger,
 		AllowedOrigins: cfg.AllowedOrigins,
 	})

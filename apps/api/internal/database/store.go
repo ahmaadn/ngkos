@@ -1,5 +1,4 @@
-// Package sqlstore implements repository interfaces on top of database/sql for SQLite and Turso.
-package sqlstore
+package database
 
 import (
 	"context"
@@ -11,33 +10,37 @@ import (
 	"github.com/pressly/goose/v3"
 	turso "turso.tech/database/tursogo"
 
-	"ngkos/api/internal/database"
-	"ngkos/api/internal/repository"
 	"ngkos/api/migrations"
 )
 
-// Store wraps database.DB with SQLite/Turso query and error helpers.
+// Store wraps DB with SQLite/Turso query and error-mapping helpers.
 type Store struct {
-	db database.DB
+	db DB
 }
 
-// New constructs a Store backed by db.
-func New(db database.DB) *Store {
+// NewStore constructs a Store backed by db.
+func NewStore(db DB) *Store {
 	return &Store{db: db}
 }
 
+// SQL returns the underlying *sql.DB handle.
+func (s *Store) SQL() *sql.DB {
+	return s.db.SQL()
+}
+
 // Migrate applies embedded Goose SQL migrations to db.
-func Migrate(ctx context.Context, db database.DB) error {
+func Migrate(ctx context.Context, db DB) error {
 	if _, err := migrations.Up(ctx, db.SQL(), goose.WithLogger(goose.NopLogger())); err != nil {
 		return fmt.Errorf("run goose migrations: %w", err)
 	}
 	return nil
 }
 
-func (s *Store) insertID(ctx context.Context, query string, args ...any) (int64, error) {
+// InsertID executes an INSERT statement and returns the newly generated row ID.
+func (s *Store) InsertID(ctx context.Context, query string, args ...any) (int64, error) {
 	res, err := s.db.SQL().ExecContext(ctx, query, args...)
 	if err != nil {
-		return 0, mapDBError(err)
+		return 0, MapDBError(err)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
@@ -46,31 +49,33 @@ func (s *Store) insertID(ctx context.Context, query string, args ...any) (int64,
 	return id, nil
 }
 
-func (s *Store) execAffected(ctx context.Context, query string, args ...any) error {
+// ExecAffected executes a statement and returns ErrNotFound if zero rows were affected.
+func (s *Store) ExecAffected(ctx context.Context, query string, args ...any) error {
 	res, err := s.db.SQL().ExecContext(ctx, query, args...)
 	if err != nil {
-		return mapDBError(err)
+		return MapDBError(err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return repository.ErrNotFound
+		return ErrNotFound
 	}
 	return nil
 }
 
-func mapDBError(err error) error {
+// MapDBError translates SQL driver errors into domain-agnostic persistence errors.
+func MapDBError(err error) error {
 	if err == nil {
 		return nil
 	}
 	if errors.Is(err, sql.ErrNoRows) {
-		return repository.ErrNotFound
+		return ErrNotFound
 	}
 
 	msg := strings.ToLower(err.Error())
 	if errors.Is(err, turso.ErrTursoConstraint) || strings.Contains(msg, "constraint") {
 		if strings.Contains(msg, "foreign key") {
-			return fmt.Errorf("%w: %v", repository.ErrForeignKey, err)
+			return fmt.Errorf("%w: %v", ErrForeignKey, err)
 		}
-		return fmt.Errorf("%w: %v", repository.ErrConflict, err)
+		return fmt.Errorf("%w: %v", ErrConflict, err)
 	}
 
 	return err

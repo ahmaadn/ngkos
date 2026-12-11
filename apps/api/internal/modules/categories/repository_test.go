@@ -1,4 +1,4 @@
-package sqlstore
+package categories
 
 import (
 	"context"
@@ -8,11 +8,9 @@ import (
 
 	"ngkos/api/internal/config"
 	"ngkos/api/internal/database"
-	"ngkos/api/internal/domain"
-	"ngkos/api/internal/repository"
 )
 
-func openTestCategoryRepo(t *testing.T) *CategoryRepo {
+func openTestRepository(t *testing.T) *SQLRepository {
 	t.Helper()
 	ctx := context.Background()
 
@@ -32,20 +30,20 @@ func openTestCategoryRepo(t *testing.T) *CategoryRepo {
 		}
 	})
 
-	if err := Migrate(ctx, db); err != nil {
-		t.Fatalf("Migrate() error: %v", err)
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatalf("database.Migrate() error: %v", err)
 	}
-	return NewCategoryRepo(db)
+	return NewRepository(db)
 }
 
-func TestCategoryRepoCRUD(t *testing.T) {
+func TestRepositoryCRUD(t *testing.T) {
 	ctx := context.Background()
-	repo := openTestCategoryRepo(t)
+	repo := openTestRepository(t)
 
 	// Create
-	cat, err := repo.Create(ctx, domain.CreateCategoryInput{
+	cat, err := repo.Create(ctx, CreateInput{
 		Name:     "Makan & Minum",
-		Type:     domain.CategoryExpense,
+		Type:     TypeExpense,
 		IsActive: true,
 	})
 	if err != nil {
@@ -56,18 +54,18 @@ func TestCategoryRepoCRUD(t *testing.T) {
 	}
 
 	// Duplicate case-insensitive conflict
-	if _, err := repo.Create(ctx, domain.CreateCategoryInput{
+	if _, err := repo.Create(ctx, CreateInput{
 		Name:     "makan & minum",
-		Type:     domain.CategoryExpense,
+		Type:     TypeExpense,
 		IsActive: true,
-	}); !errors.Is(err, repository.ErrConflict) {
+	}); !errors.Is(err, database.ErrConflict) {
 		t.Fatalf("duplicate Create() error = %v, want ErrConflict", err)
 	}
 
 	// Same name with different type is allowed
-	inc, err := repo.Create(ctx, domain.CreateCategoryInput{
+	inc, err := repo.Create(ctx, CreateInput{
 		Name:     "Bonus",
-		Type:     domain.CategoryIncome,
+		Type:     TypeIncome,
 		IsActive: false,
 	})
 	if err != nil {
@@ -75,13 +73,13 @@ func TestCategoryRepoCRUD(t *testing.T) {
 	}
 
 	// List filters
-	exp := domain.CategoryExpense
-	expList, err := repo.List(ctx, &exp, true)
+	exp := TypeExpense
+	expList, err := repo.List(ctx, ListFilter{Type: &exp, ActiveOnly: true})
 	if err != nil || len(expList) != 1 {
 		t.Fatalf("List(expense, activeOnly) = (%d, %v), want 1", len(expList), err)
 	}
 
-	allList, err := repo.List(ctx, nil, false)
+	allList, err := repo.List(ctx, ListFilter{})
 	if err != nil || len(allList) != 2 {
 		t.Fatalf("List(all) = (%d, %v), want 2", len(allList), err)
 	}
@@ -89,7 +87,7 @@ func TestCategoryRepoCRUD(t *testing.T) {
 	// Update
 	newName := "Kopi & Snack"
 	active := true
-	updated, err := repo.Update(ctx, inc.ID, domain.UpdateCategoryInput{
+	updated, err := repo.Update(ctx, inc.ID, UpdateInput{
 		Name:     &newName,
 		IsActive: &active,
 	})
@@ -104,7 +102,7 @@ func TestCategoryRepoCRUD(t *testing.T) {
 	if err := repo.Delete(ctx, inc.ID); err != nil {
 		t.Fatalf("Delete() error: %v", err)
 	}
-	if _, err := repo.GetByID(ctx, inc.ID); !errors.Is(err, repository.ErrNotFound) {
+	if _, err := repo.GetByID(ctx, inc.ID); !errors.Is(err, database.ErrNotFound) {
 		t.Fatalf("GetByID after Delete error = %v, want ErrNotFound", err)
 	}
 }

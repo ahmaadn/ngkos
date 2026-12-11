@@ -15,10 +15,10 @@ import (
 
 	"ngkos/api/internal/app"
 	"ngkos/api/internal/config"
-	"ngkos/api/internal/domain"
-	"ngkos/api/internal/handler"
 	"ngkos/api/internal/http/httpx"
 	"ngkos/api/internal/http/middleware"
+	"ngkos/api/internal/modules/categories"
+	"ngkos/api/internal/modules/health"
 )
 
 func testConfig() *config.Config {
@@ -84,7 +84,7 @@ func TestContainerHealthEndpoint(t *testing.T) {
 		t.Fatalf("Access-Control-Allow-Origin = %q, want %q", got, "http://localhost:5173")
 	}
 
-	var body handler.HealthStatus
+	var body health.Status
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatalf("json.Unmarshal() error: %v", err)
 	}
@@ -105,11 +105,11 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("POST /categories status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
 	}
-	var created domain.Category
+	var created categories.Category
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("Unmarshal created category error: %v", err)
 	}
-	if created.ID <= 0 || created.Name != "Makan" || created.Type != domain.CategoryExpense || !created.IsActive {
+	if created.ID <= 0 || created.Name != "Makan" || created.Type != categories.TypeExpense || !created.IsActive {
 		t.Fatalf("unexpected created category: %+v", created)
 	}
 	if loc := rec.Header().Get("Location"); loc != fmt.Sprintf("/api/v1/categories/%d", created.ID) {
@@ -131,9 +131,7 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 	if recList.Code != http.StatusOK {
 		t.Fatalf("GET /categories status = %d, want 200", recList.Code)
 	}
-	var listResp struct {
-		Items []domain.Category `json:"items"`
-	}
+	var listResp categories.ListResponse
 	if err := json.Unmarshal(recList.Body.Bytes(), &listResp); err != nil {
 		t.Fatalf("Unmarshal list error: %v", err)
 	}
@@ -156,7 +154,7 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 	if recPatch.Code != http.StatusOK {
 		t.Fatalf("PATCH /categories/{id} status = %d, want 200 (body: %s)", recPatch.Code, recPatch.Body.String())
 	}
-	var updated domain.Category
+	var updated categories.Category
 	if err := json.Unmarshal(recPatch.Body.Bytes(), &updated); err != nil {
 		t.Fatalf("Unmarshal updated category error: %v", err)
 	}
@@ -207,7 +205,7 @@ func (failingPinger) Ping(context.Context) error {
 }
 
 func TestHealthEndpointReturns503WhenDBUnavailable(t *testing.T) {
-	h := handler.NewHealthHandler("1.0.0", 2, failingPinger{})
+	h := health.NewHandler(health.NewService("1.0.0", 2, failingPinger{}))
 	req := httptest.NewRequest(http.MethodGet, "/api/v1/health", nil)
 	rec := httptest.NewRecorder()
 	h.Get(rec, req)
