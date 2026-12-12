@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/pressly/goose/v3"
 	_ "turso.tech/database/tursogo"
@@ -21,24 +22,24 @@ func TestMigrationsUpDownAndSeed(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Up() error: %v", err)
 			}
-			if len(results) != 3 {
-				t.Fatalf("applied %d migrations, want 3", len(results))
+			if len(results) != 4 {
+				t.Fatalf("applied %d migrations, want 4", len(results))
 			}
 
 			ver, err := Version(ctx, db, goose.WithLogger(goose.NopLogger()))
 			if err != nil {
 				t.Fatalf("Version() error: %v", err)
 			}
-			if ver != 3 {
-				t.Fatalf("db version = %d, want 3", ver)
+			if ver != 4 {
+				t.Fatalf("db version = %d, want 4", ver)
 			}
 
 			statuses, err := Status(ctx, db, goose.WithLogger(goose.NopLogger()))
 			if err != nil {
 				t.Fatalf("Status() error: %v", err)
 			}
-			if len(statuses) != 3 {
-				t.Fatalf("status len = %d, want 3", len(statuses))
+			if len(statuses) != 4 {
+				t.Fatalf("status len = %d, want 4", len(statuses))
 			}
 
 	// Verify default user, default book, and default plan group from v2/v3
@@ -138,8 +139,8 @@ func TestMigrationsUpDownAndSeed(t *testing.T) {
 			if _, err := Down(ctx, db, goose.WithLogger(goose.NopLogger())); err != nil {
 				t.Fatalf("Down() error: %v", err)
 			}
-			if ver, err := Version(ctx, db, goose.WithLogger(goose.NopLogger())); err != nil || ver != 2 {
-				t.Fatalf("Version() after Down = (%d, %v), want 2", ver, err)
+			if ver, err := Version(ctx, db, goose.WithLogger(goose.NopLogger())); err != nil || ver != 3 {
+				t.Fatalf("Version() after Down = (%d, %v), want 3", ver, err)
 			}
 			if _, err := DownTo(ctx, db, 0, goose.WithLogger(goose.NopLogger())); err != nil {
 				t.Fatalf("DownTo(0) error: %v", err)
@@ -323,6 +324,78 @@ func TestUpgradeV2ToV3PreservesUpdatedAt(t *testing.T) {
 		}
 		if updatedAt != historicalTS {
 			t.Fatalf("%s.updated_at = %q, want %q (preserved across backfill)", table, updatedAt, historicalTS)
+		}
+	}
+}
+
+func TestAuthSchemaV4(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("turso", ":memory:")
+	if err != nil {
+		t.Fatalf("sql.Open(turso) error: %v", err)
+	}
+	defer db.Close()
+
+	if _, err := Up(ctx, db, goose.WithLogger(goose.NopLogger())); err != nil {
+		t.Fatalf("Up() error: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `PRAGMA foreign_keys = ON;`); err != nil {
+		t.Fatalf("PRAGMA foreign_keys = ON error: %v", err)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO users (name, email, password_hash) VALUES ('Budi', 'budi@example.com', 'hash1');
+		INSERT INTO web_sessions (token_hash, user_id, expires_at, ip_address, user_agent)
+			VALUES ('sha256_sess_1', 2, '2026-12-19 10:00:00', '127.0.0.1', 'Chrome');
+		INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, expires_at)
+			VALUES (2, 'laptop-windows', 'ngk_8f2a', 'sha256_tok_1', '2027-01-12 10:00:00');
+		INSERT INTO password_reset_tokens (token_hash, user_id, expires_at)
+			VALUES ('sha256_reset_1', 2, '2026-12-12 11:00:00');
+		INSERT INTO login_attempts (email, ip_address, was_success)
+			VALUES ('budi@example.com', '127.0.0.1', 0), ('budi@example.com', '127.0.0.1', 1);
+	`); err != nil {
+		t.Fatalf("insert auth v4 rows error: %v", err)
+	}
+
+	// Verify DB default timestamps are UTC (GMT+0)
+	var dbCreatedAt string
+	if err := db.QueryRowContext(ctx, `SELECT created_at FROM web_sessions WHERE token_hash = 'sha256_sess_1'`).Scan(&dbCreatedAt); err != nil {
+		t.Fatalf("query web_sessions.created_at error: %v", err)
+	}
+	parsedCreatedAt, err := time.ParseInLocation("2006-01-02 15:04:05", dbCreatedAt, time.UTC)
+	if err != nil {
+		t.Fatalf("parse web_sessions.created_at %q error: %v", dbCreatedAt, err)
+	}
+	if delta := time.Since(parsedCreatedAt); delta < -time.Minute || delta > time.Minute {
+		t.Fatalf("expected UTC created_at near now UTC, got %q (delta %v)", dbCreatedAt, delta)
+	}
+
+	// Constraint & FK checks
+	for _, invalidStmt := range []string{
+		`INSERT INTO web_sessions (token_hash, user_id, expires_at) VALUES ('sha256_bad', 999, '2026-12-19 10:00:00')`,
+		`INSERT INTO web_sessions (token_hash, user_id, expires_at) VALUES ('sha256_bad_date', 2, 'not-a-date')`,
+		`INSERT INTO api_tokens (user_id, name, token_prefix, token_hash) VALUES (2, 'dup', 'ngk_dup', 'sha256_tok_1')`,
+		`INSERT INTO api_tokens (user_id, name, token_prefix, token_hash) VALUES (999, 'bad-user', 'ngk_bad', 'sha256_tok_2')`,
+		`INSERT INTO password_reset_tokens (token_hash, user_id, expires_at) VALUES ('sha256_reset_bad', 999, '2026-12-12 11:00:00')`,
+		`INSERT INTO login_attempts (email, was_success) VALUES ('budi@example.com', 2)`,
+		`INSERT INTO login_attempts (email, was_success) VALUES ('   ', 1)`,
+	} {
+		if _, err := db.ExecContext(ctx, invalidStmt); err == nil {
+			t.Fatalf("expected error for invalid statement %q, got nil", invalidStmt)
+		}
+	}
+
+	// ON DELETE CASCADE from users cleans up sessions, tokens, and reset tokens
+	if _, err := db.ExecContext(ctx, `DELETE FROM users WHERE id = 2`); err != nil {
+		t.Fatalf("delete user error: %v", err)
+	}
+	for _, table := range []string{"web_sessions", "api_tokens", "password_reset_tokens"} {
+		var count int
+		if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM "+table+" WHERE user_id = 2").Scan(&count); err != nil {
+			t.Fatalf("count %s error: %v", table, err)
+		}
+		if count != 0 {
+			t.Fatalf("%s count for deleted user = %d, want 0", table, count)
 		}
 	}
 }

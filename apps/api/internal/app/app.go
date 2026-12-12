@@ -9,9 +9,12 @@ import (
 
 	"ngkos/api/internal/config"
 	"ngkos/api/internal/database"
+	"ngkos/api/internal/http/middleware"
 	"ngkos/api/internal/http/router"
+	"ngkos/api/internal/modules/auth"
 	"ngkos/api/internal/modules/categories"
 	"ngkos/api/internal/modules/health"
+	"ngkos/api/internal/securities"
 )
 
 // Container holds the wired application components.
@@ -19,6 +22,7 @@ type Container struct {
 	Config     *config.Config
 	Logger     *slog.Logger
 	DB         database.DB
+	Auth       *auth.Service
 	Categories categories.Repository
 	Handler    http.Handler
 }
@@ -44,10 +48,36 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 		}
 	}
 
+	jwtMgr, err := securities.NewJWTManager(cfg.Auth.JWT)
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("init jwt manager: %w", err)
+	}
+	apiKeyMgr := securities.NewAPIKeyManager(cfg.Auth.APIKey)
+
 	// Modules
+	authRepo := auth.NewRepository(db)
+	authSvc := auth.NewService(authRepo, jwtMgr, apiKeyMgr, cfg.Auth)
+	authMW := middleware.RequireAuth(authSvc)
+	registerRateLimit := middleware.RateLimit(middleware.RateLimitConfig{
+		MaxRequests: cfg.Auth.RateLimit.RegisterMax,
+		Window:      cfg.Auth.RateLimit.RegisterWindow,
+		Message:     "Terlalu banyak percobaan registrasi. Coba lagi nanti.",
+	})
+	loginRateLimit := middleware.RateLimit(middleware.RateLimitConfig{
+		MaxRequests: cfg.Auth.RateLimit.LoginMax,
+		Window:      cfg.Auth.RateLimit.LoginWindow,
+		Message:     "Terlalu banyak percobaan login. Coba lagi nanti.",
+	})
+	authHandler := auth.NewHandler(authSvc, logger, auth.HandlerMiddlewares{
+		Auth:              authMW,
+		RegisterRateLimit: registerRateLimit,
+		LoginRateLimit:    loginRateLimit,
+	})
+
 	categoryRepo := categories.NewRepository(db)
 	categorySvc := categories.NewService(categoryRepo)
-	categoryHandler := categories.NewHandler(categorySvc, logger)
+	categoryHandler := categories.NewHandler(categorySvc, logger, authMW)
 
 	healthSvc := health.NewService(cfg.APIVersion, cfg.SchemaVersion, db)
 	healthHandler := health.NewHandler(healthSvc)
@@ -55,6 +85,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 	httpHandler := router.New(router.Dependencies{
 		Modules: []router.RouteRegistrar{
 			healthHandler,
+			authHandler,
 			categoryHandler,
 		},
 		Logger:         logger,
@@ -65,6 +96,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 		Config:     cfg,
 		Logger:     logger,
 		DB:         db,
+		Auth:       authSvc,
 		Categories: categoryRepo,
 		Handler:    httpHandler,
 	}, nil

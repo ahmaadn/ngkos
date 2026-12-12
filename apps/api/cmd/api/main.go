@@ -10,10 +10,15 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"ngkos/api/internal/app"
 	"ngkos/api/internal/config"
 )
+
+func init() {
+	time.Local = time.UTC
+}
 
 func main() {
 	if err := run(); err != nil {

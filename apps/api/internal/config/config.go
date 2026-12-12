@@ -2,11 +2,8 @@
 package config
 
 import (
-	"bufio"
 	"fmt"
 	"log/slog"
-	"os"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -25,6 +22,7 @@ type Config struct {
 	ShutdownTimeout   time.Duration
 	LogLevel          slog.Level
 	Database          DatabaseConfig
+	Auth              AuthConfig
 }
 
 // DatabaseConfig configures the Turso database connection.
@@ -41,6 +39,52 @@ type DatabaseConfig struct {
 	AutoMigrate     bool
 }
 
+// AuthConfig configures JWT, API key, web session cookie, and auth rate-limit settings.
+type AuthConfig struct {
+	JWT       JWTConfig
+	APIKey    APIKeyConfig
+	Session   SessionConfig
+	RateLimit RateLimitConfig
+}
+
+// RateLimitConfig configures HTTP per-IP rate limiting for public auth endpoints.
+type RateLimitConfig struct {
+	RegisterMax    int
+	RegisterWindow time.Duration
+	LoginMax       int
+	LoginWindow    time.Duration
+}
+
+// JWTConfig configures HMAC JWT access and refresh token generation and verification.
+type JWTConfig struct {
+	SecretKey        string
+	Algorithm        string
+	ExpiresIn        time.Duration
+	RefreshSecret    string
+	RefreshExpiresIn time.Duration
+	Issuer           string
+	Audience         string
+}
+
+// APIKeyConfig configures prefixed CLI API token generation and hashing.
+type APIKeyConfig struct {
+	Prefix             string
+	HashSecret         string
+	DefaultExpiresDays int
+}
+
+// SessionConfig configures browser HttpOnly session cookies, rate limits, and password resets.
+type SessionConfig struct {
+	CookieName         string
+	TTL                time.Duration
+	CookieSecure       bool
+	CookieSameSite     string
+	CookieDomain       string
+	LoginMaxAttempts   int
+	LoginAttemptWindow time.Duration
+	PasswordResetTTL   time.Duration
+}
+
 // Load reads configuration from the environment, loading a local .env file if present.
 func Load() (*Config, error) {
 	return LoadFrom(".env")
@@ -55,19 +99,12 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 	}
 
 	var p envParser
-	port := p.str("PORT", "8000")
-	if err := validatePort("PORT", port); err != nil {
-		return nil, err
-	}
-
-	logLevel, err := parseLogLevel(p.str("LOG_LEVEL", "info"))
-	if err != nil {
-		return nil, err
-	}
+	env := p.str("ENV", "development")
+	isProd := strings.EqualFold(env, "production")
 
 	cfg := &Config{
-		Env:               p.str("ENV", "development"),
-		Port:              port,
+		Env:               env,
+		Port:              p.port("PORT", "8000"),
 		APIVersion:        p.str("API_VERSION", "1.0.0"),
 		SchemaVersion:     p.intMin("SCHEMA_VERSION", 2, 1),
 		AllowedOrigins:    splitCSV(p.str("ALLOWED_ORIGINS", "http://localhost:5173")),
@@ -76,7 +113,7 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 		WriteTimeout:      p.duration("WRITE_TIMEOUT", 30*time.Second),
 		IdleTimeout:       p.duration("IDLE_TIMEOUT", 60*time.Second),
 		ShutdownTimeout:   p.duration("SHUTDOWN_TIMEOUT", 10*time.Second),
-		LogLevel:          logLevel,
+		LogLevel:          p.logLevel("LOG_LEVEL", "info"),
 		Database: DatabaseConfig{
 			DSN:             p.str("DB_DSN", p.str("DATABASE_URL", "")),
 			Path:            p.str("DB_PATH", "./data/ngkos.db"),
@@ -89,6 +126,38 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 			PingTimeout:     p.duration("DB_PING_TIMEOUT", 5*time.Second),
 			AutoMigrate:     p.bool("DB_AUTO_MIGRATE", true),
 		},
+		Auth: AuthConfig{
+			JWT: JWTConfig{
+				SecretKey:        p.secret("JWT_SECRET_KEY", isProd),
+				Algorithm:        p.oneOf("JWT_ALGORITHM", "HS256", true, "HS256", "HS384", "HS512"),
+				ExpiresIn:        p.duration("JWT_EXPIRES_IN", 15*time.Minute),
+				RefreshSecret:    p.secret("JWT_REFRESH_SECRET", isProd),
+				RefreshExpiresIn: p.duration("JWT_REFRESH_EXPIRES_IN", 7*24*time.Hour),
+				Issuer:           p.str("JWT_ISSUER", "ngkos-api"),
+				Audience:         p.str("JWT_AUDIENCE", "ngkos-client"),
+			},
+			APIKey: APIKeyConfig{
+				Prefix:             p.nonBlank("API_KEY_PREFIX", "ngk_"),
+				HashSecret:         p.secret("API_KEY_HASH_SECRET", isProd),
+				DefaultExpiresDays: p.intMin("API_KEY_DEFAULT_EXPIRES_DAYS", 90, 0),
+			},
+			Session: SessionConfig{
+				CookieName:         p.nonBlank("SESSION_COOKIE_NAME", "ngkos_session"),
+				TTL:                p.duration("SESSION_TTL", 7*24*time.Hour),
+				CookieSecure:       p.bool("SESSION_COOKIE_SECURE", isProd),
+				CookieSameSite:     p.oneOf("SESSION_COOKIE_SAMESITE", "lax", false, "lax", "strict", "none"),
+				CookieDomain:       p.str("SESSION_COOKIE_DOMAIN", ""),
+				LoginMaxAttempts:   p.intMin("LOGIN_MAX_ATTEMPTS", 5, 1),
+				LoginAttemptWindow: p.duration("LOGIN_ATTEMPT_WINDOW", 15*time.Minute),
+				PasswordResetTTL:   p.duration("PASSWORD_RESET_TTL", 30*time.Minute),
+			},
+			RateLimit: RateLimitConfig{
+				RegisterMax:    p.intMin("AUTH_REGISTER_RATE_LIMIT", 5, 1),
+				RegisterWindow: p.duration("AUTH_REGISTER_RATE_WINDOW", time.Minute),
+				LoginMax:       p.intMin("AUTH_LOGIN_RATE_LIMIT", 10, 1),
+				LoginWindow:    p.duration("AUTH_LOGIN_RATE_WINDOW", time.Minute),
+			},
+		},
 	}
 	if p.err != nil {
 		return nil, p.err
@@ -99,141 +168,4 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 // Addr returns the TCP listen address in ":port" form.
 func (c *Config) Addr() string {
 	return ":" + c.Port
-}
-
-type envParser struct {
-	err error
-}
-
-func (p *envParser) str(key, fallback string) string {
-	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
-		return v
-	}
-	return fallback
-}
-
-func (p *envParser) intMin(key string, fallback, minVal int) int {
-	if p.err != nil {
-		return 0
-	}
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback
-	}
-	v, err := strconv.Atoi(raw)
-	if err != nil {
-		p.err = fmt.Errorf("%s must be an integer: %w", key, err)
-		return 0
-	}
-	if v < minVal {
-		if minVal == 1 {
-			p.err = fmt.Errorf("%s must be greater than 0, got %d", key, v)
-		} else {
-			p.err = fmt.Errorf("%s must be >= %d, got %d", key, minVal, v)
-		}
-		return 0
-	}
-	return v
-}
-
-func (p *envParser) bool(key string, fallback bool) bool {
-	if p.err != nil {
-		return false
-	}
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback
-	}
-	v, err := strconv.ParseBool(raw)
-	if err != nil {
-		p.err = fmt.Errorf("%s must be a boolean: %w", key, err)
-		return false
-	}
-	return v
-}
-
-func (p *envParser) duration(key string, fallback time.Duration) time.Duration {
-	if p.err != nil {
-		return 0
-	}
-	raw := strings.TrimSpace(os.Getenv(key))
-	if raw == "" {
-		return fallback
-	}
-	d, err := time.ParseDuration(raw)
-	if err != nil || d <= 0 {
-		p.err = fmt.Errorf("%s must be a positive duration (e.g. 10s), got %q", key, raw)
-		return 0
-	}
-	return d
-}
-
-func validatePort(key, port string) error {
-	portNum, err := strconv.Atoi(port)
-	if err != nil || portNum < 1 || portNum > 65535 {
-		return fmt.Errorf("%s must be a valid TCP port (1-65535), got %q", key, port)
-	}
-	return nil
-}
-
-func parseLogLevel(raw string) (slog.Level, error) {
-	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "debug":
-		return slog.LevelDebug, nil
-	case "info", "":
-		return slog.LevelInfo, nil
-	case "warn", "warning":
-		return slog.LevelWarn, nil
-	case "error":
-		return slog.LevelError, nil
-	default:
-		return 0, fmt.Errorf("LOG_LEVEL must be one of debug, info, warn, error; got %q", raw)
-	}
-}
-
-func splitCSV(raw string) []string {
-	parts := strings.Split(raw, ",")
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if trimmed := strings.TrimSpace(p); trimmed != "" {
-			out = append(out, trimmed)
-		}
-	}
-	return out
-}
-
-// loadDotEnv parses KEY=VALUE lines from path without overwriting existing env vars.
-func loadDotEnv(path string) error {
-	f, err := os.Open(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	defer f.Close()
-
-	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 64*1024), 64*1024)
-	for sc.Scan() {
-		line := strings.TrimSpace(sc.Text())
-		if line == "" || strings.HasPrefix(line, "#") {
-			continue
-		}
-		k, v, ok := strings.Cut(line, "=")
-		if !ok {
-			continue
-		}
-		k = strings.TrimSpace(k)
-		if k == "" {
-			continue
-		}
-		v = strings.Trim(strings.TrimSpace(v), `"'`)
-		if _, exists := os.LookupEnv(k); !exists {
-			if err := os.Setenv(k, v); err != nil {
-				return err
-			}
-		}
-	}
-	return sc.Err()
 }

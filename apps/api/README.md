@@ -15,6 +15,7 @@ apps/api/
 │   ├── 00001_initial_schema.sql    # Goose v1 schema (accounts, categories, recurring_bills, transactions, budgets, views)
 │   ├── 00002_plans_schema.sql      # Goose v2 schema (plan_groups, plans, plan_links, views)
 │   ├── 00003_user_schema.sql       # Goose v3 schema (users, books, book_id relations, views)
+│   ├── 00004_auth_schema.sql       # Goose v4 schema (web_sessions, api_tokens, password_reset_tokens, login_attempts)
 │   ├── migrations.go               # Embedded Goose provider & seed helpers
 │   ├── migrations_test.go
 │   └── seeds/

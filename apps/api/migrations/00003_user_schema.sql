@@ -7,8 +7,8 @@ CREATE TABLE IF NOT EXISTS users (
     email TEXT NOT NULL UNIQUE COLLATE NOCASE CHECK (length(trim(email)) > 0),
     password_hash TEXT NOT NULL CHECK (length(trim(password_hash)) > 0),
     is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
-    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 -- +goose StatementEnd
 
@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS books (
     description TEXT NOT NULL DEFAULT '',
     is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
     archived_at TEXT CHECK (archived_at IS NULL OR datetime(archived_at) IS NOT NULL),
-    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
 
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE(user_id, name),
@@ -41,7 +41,7 @@ FOR EACH ROW
 WHEN NEW.updated_at = OLD.updated_at
 BEGIN
     UPDATE users
-    SET updated_at = datetime('now', 'localtime')
+    SET updated_at = datetime('now')
     WHERE id = OLD.id;
 END;
 -- +goose StatementEnd
@@ -53,7 +53,7 @@ FOR EACH ROW
 WHEN NEW.updated_at = OLD.updated_at
 BEGIN
     UPDATE books
-    SET updated_at = datetime('now', 'localtime')
+    SET updated_at = datetime('now')
     WHERE id = OLD.id;
 END;
 -- +goose StatementEnd
@@ -149,7 +149,7 @@ AFTER UPDATE ON transactions
 FOR EACH ROW
 BEGIN
     UPDATE transactions
-    SET updated_at = datetime('now', 'localtime')
+    SET updated_at = datetime('now')
     WHERE id = OLD.id;
 END;
 -- +goose StatementEnd
@@ -214,7 +214,7 @@ FOR EACH ROW
 WHEN NEW.updated_at = OLD.updated_at
 BEGIN
     UPDATE plan_groups
-    SET updated_at = datetime('now', 'localtime')
+    SET updated_at = datetime('now')
     WHERE id = OLD.id;
 END;
 -- +goose StatementEnd
@@ -251,7 +251,7 @@ FOR EACH ROW
 WHEN NEW.updated_at = OLD.updated_at
 BEGIN
     UPDATE plans
-    SET updated_at = datetime('now', 'localtime')
+    SET updated_at = datetime('now')
     WHERE id = OLD.id;
 END;
 -- +goose StatementEnd

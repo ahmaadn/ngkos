@@ -65,6 +65,12 @@ func reasonForFieldError(fe validator.FieldError) string {
 		return fmt.Sprintf("must be one of: %s", strings.Join(strings.Fields(fe.Param()), ", "))
 	case "boolean":
 		return "must be a boolean"
+	case "email":
+		return "must be a valid email address"
+	case "min":
+		return fmt.Sprintf("must be at least %s characters", fe.Param())
+	case "max":
+		return fmt.Sprintf("must be at most %s characters", fe.Param())
 	default:
 		return fmt.Sprintf("failed %s validation", fe.Tag())
 	}

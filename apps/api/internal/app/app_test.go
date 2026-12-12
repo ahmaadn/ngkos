@@ -17,6 +17,7 @@ import (
 	"ngkos/api/internal/config"
 	"ngkos/api/internal/http/httpx"
 	"ngkos/api/internal/http/middleware"
+	"ngkos/api/internal/modules/auth"
 	"ngkos/api/internal/modules/categories"
 	"ngkos/api/internal/modules/health"
 )
@@ -42,7 +43,68 @@ func testConfig() *config.Config {
 			PingTimeout:     2 * time.Second,
 			AutoMigrate:     true,
 		},
+		Auth: config.AuthConfig{
+			JWT: config.JWTConfig{
+				SecretKey:        "test-jwt-access-secret-key-32-chars!!",
+				RefreshSecret:    "test-jwt-refresh-secret-key-32-chars!",
+				Algorithm:        "HS256",
+				ExpiresIn:        15 * time.Minute,
+				RefreshExpiresIn: 7 * 24 * time.Hour,
+				Issuer:           "ngkos-api",
+				Audience:         "ngkos-client",
+			},
+			APIKey: config.APIKeyConfig{
+				Prefix:             "ngk_",
+				HashSecret:         "test-api-key-hash-secret-32-chars-min",
+				DefaultExpiresDays: 90,
+			},
+			Session: config.SessionConfig{
+				CookieName:         "ngkos_session",
+				TTL:                7 * 24 * time.Hour,
+				CookieSecure:       false,
+				CookieSameSite:     "lax",
+				LoginMaxAttempts:   5,
+				LoginAttemptWindow: 15 * time.Minute,
+				PasswordResetTTL:   30 * time.Minute,
+			},
+			RateLimit: config.RateLimitConfig{
+				RegisterMax:    5,
+				RegisterWindow: time.Minute,
+				LoginMax:       10,
+				LoginWindow:    time.Minute,
+			},
+		},
 	}
+}
+
+func registerAndGetCookie(t *testing.T, c *app.Container, name, email, password string) (*http.Cookie, auth.AuthResponse) {
+	t.Helper()
+	payload := fmt.Sprintf(`{"name":%q,"email":%q,"password":%q}`, name, email, password)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewBufferString(payload))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("POST /auth/register status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
+	}
+
+	var sessionCookie *http.Cookie
+	for _, ck := range rec.Result().Cookies() {
+		if ck.Name == c.Config.Auth.Session.CookieName {
+			sessionCookie = ck
+			break
+		}
+	}
+	if sessionCookie == nil || sessionCookie.Value == "" || !sessionCookie.HttpOnly {
+		t.Fatalf("expected HttpOnly session cookie %q, got %+v", c.Config.Auth.Session.CookieName, sessionCookie)
+	}
+
+	var body auth.AuthResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("Unmarshal register response error: %v", err)
+	}
+	return sessionCookie, body
 }
 
 func discardLogger() *slog.Logger {
@@ -83,6 +145,9 @@ func TestContainerHealthEndpoint(t *testing.T) {
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
 		t.Fatalf("Access-Control-Allow-Origin = %q, want %q", got, "http://localhost:5173")
 	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+		t.Fatalf("Access-Control-Allow-Credentials = %q, want true", got)
+	}
 
 	var body health.Status
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
@@ -96,9 +161,20 @@ func TestContainerHealthEndpoint(t *testing.T) {
 func TestCategoryEndpointsCRUD(t *testing.T) {
 	c := newTestContainer(t)
 
+	// Unauthenticated request must return 401
+	reqUnauth := httptest.NewRequest(http.MethodGet, "/api/v1/categories", nil)
+	recUnauth := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recUnauth, reqUnauth)
+	if recUnauth.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated GET /categories status = %d, want 401", recUnauth.Code)
+	}
+
+	cookie, _ := registerAndGetCookie(t, c, "Budi", "budi@example.com", "password-12345")
+
 	// 1. Create
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/categories", bytes.NewBufferString(`{"name":"Makan","type":"expense"}`))
 	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	c.Handler.ServeHTTP(rec, req)
 
@@ -118,6 +194,7 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 
 	// 2. Duplicate conflict (409)
 	reqDup := httptest.NewRequest(http.MethodPost, "/api/v1/categories", bytes.NewBufferString(`{"name":"makan","type":"expense"}`))
+	reqDup.AddCookie(cookie)
 	recDup := httptest.NewRecorder()
 	c.Handler.ServeHTTP(recDup, reqDup)
 	if recDup.Code != http.StatusConflict {
@@ -126,6 +203,7 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 
 	// 3. List
 	reqList := httptest.NewRequest(http.MethodGet, "/api/v1/categories?type=expense&active_only=true", nil)
+	reqList.AddCookie(cookie)
 	recList := httptest.NewRecorder()
 	c.Handler.ServeHTTP(recList, reqList)
 	if recList.Code != http.StatusOK {
@@ -141,6 +219,7 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 
 	// 4. GetByID
 	reqGet := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/categories/%d", created.ID), nil)
+	reqGet.AddCookie(cookie)
 	recGet := httptest.NewRecorder()
 	c.Handler.ServeHTTP(recGet, reqGet)
 	if recGet.Code != http.StatusOK {
@@ -149,6 +228,7 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 
 	// 5. Patch
 	reqPatch := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/api/v1/categories/%d", created.ID), bytes.NewBufferString(`{"name":"Makan & Minum","is_active":false}`))
+	reqPatch.AddCookie(cookie)
 	recPatch := httptest.NewRecorder()
 	c.Handler.ServeHTTP(recPatch, reqPatch)
 	if recPatch.Code != http.StatusOK {
@@ -164,6 +244,7 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 
 	// 6. Delete
 	reqDel := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/categories/%d", created.ID), nil)
+	reqDel.AddCookie(cookie)
 	recDel := httptest.NewRecorder()
 	c.Handler.ServeHTTP(recDel, reqDel)
 	if recDel.Code != http.StatusNoContent {
@@ -172,6 +253,7 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 
 	// 7. Get after delete -> 404
 	reqGetAfter := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/v1/categories/%d", created.ID), nil)
+	reqGetAfter.AddCookie(cookie)
 	recGetAfter := httptest.NewRecorder()
 	c.Handler.ServeHTTP(recGetAfter, reqGetAfter)
 	if recGetAfter.Code != http.StatusNotFound {
@@ -181,8 +263,10 @@ func TestCategoryEndpointsCRUD(t *testing.T) {
 
 func TestCategoryValidationErrors(t *testing.T) {
 	c := newTestContainer(t)
+	cookie, _ := registerAndGetCookie(t, c, "Budi", "budi@example.com", "password-12345")
 
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/categories", bytes.NewBufferString(`{"name":"","type":"invalid"}`))
+	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	c.Handler.ServeHTTP(rec, req)
 
@@ -195,6 +279,193 @@ func TestCategoryValidationErrors(t *testing.T) {
 	}
 	if env.Error.Code != "VALIDATION_ERROR" || len(env.Error.Details) != 2 {
 		t.Fatalf("unexpected validation error: %+v", env)
+	}
+}
+
+func TestAuthWebSessionCLITokenAndJWTFlows(t *testing.T) {
+	c := newTestContainer(t)
+
+	// 1. Register user + receive HttpOnly cookie + JWT tokens
+	cookie, regBody := registerAndGetCookie(t, c, "Budi Kos", "budi@example.com", "password-aman-123")
+	if regBody.AccessToken == "" || regBody.RefreshToken == "" || regBody.TokenType != "Bearer" {
+		t.Fatalf("expected JWT access & refresh tokens in register response, got %+v", regBody)
+	}
+
+	// 2. Web session cookie accesses /auth/me
+	reqMe := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	reqMe.AddCookie(cookie)
+	recMe := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recMe, reqMe)
+	if recMe.Code != http.StatusOK {
+		t.Fatalf("GET /auth/me (cookie) status = %d, want 200 (body: %s)", recMe.Code, recMe.Body.String())
+	}
+	var meSess auth.IdentityResponse
+	if err := json.Unmarshal(recMe.Body.Bytes(), &meSess); err != nil {
+		t.Fatalf("Unmarshal /auth/me error: %v", err)
+	}
+	if meSess.AuthMethod != auth.MethodSession || meSess.User.Email != "budi@example.com" {
+		t.Fatalf("unexpected /auth/me session identity: %+v", meSess)
+	}
+
+	// 3. Logged-in web user creates CLI API token ("laptop-windows")
+	reqCreateTok := httptest.NewRequest(http.MethodPost, "/api/v1/auth/tokens", bytes.NewBufferString(`{"name":"laptop-windows"}`))
+	reqCreateTok.AddCookie(cookie)
+	recCreateTok := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recCreateTok, reqCreateTok)
+	if recCreateTok.Code != http.StatusCreated {
+		t.Fatalf("POST /auth/tokens status = %d, want 201 (body: %s)", recCreateTok.Code, recCreateTok.Body.String())
+	}
+	var tokResp auth.CreateTokenResponse
+	if err := json.Unmarshal(recCreateTok.Body.Bytes(), &tokResp); err != nil {
+		t.Fatalf("Unmarshal create token error: %v", err)
+	}
+	if tokResp.PlainTextKey == "" || tokResp.APIKey.TokenPrefix == "" {
+		t.Fatalf("unexpected create token response: %+v", tokResp)
+	}
+
+	// 4. CLI uses Bearer ngk_... on /me and /categories
+	reqCLIMe := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	reqCLIMe.Header.Set("Authorization", "Bearer "+tokResp.PlainTextKey)
+	recCLIMe := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recCLIMe, reqCLIMe)
+	if recCLIMe.Code != http.StatusOK {
+		t.Fatalf("GET /me (Bearer ngk_) status = %d, want 200 (body: %s)", recCLIMe.Code, recCLIMe.Body.String())
+	}
+	var meCLI auth.IdentityResponse
+	if err := json.Unmarshal(recCLIMe.Body.Bytes(), &meCLI); err != nil {
+		t.Fatalf("Unmarshal /me error: %v", err)
+	}
+	if meCLI.AuthMethod != auth.MethodAPIToken || meCLI.APIKeyID == nil || *meCLI.APIKeyID != tokResp.APIKey.ID {
+		t.Fatalf("unexpected CLI identity: %+v", meCLI)
+	}
+
+	// 5. JWT Bearer auth & refresh rotation
+	reqJWTMe := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	reqJWTMe.Header.Set("Authorization", "Bearer "+regBody.AccessToken)
+	recJWTMe := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recJWTMe, reqJWTMe)
+	if recJWTMe.Code != http.StatusOK {
+		t.Fatalf("GET /auth/me (JWT) status = %d, want 200", recJWTMe.Code)
+	}
+	var meJWT auth.IdentityResponse
+	if err := json.Unmarshal(recJWTMe.Body.Bytes(), &meJWT); err != nil {
+		t.Fatalf("Unmarshal /auth/me JWT error: %v", err)
+	}
+	if meJWT.AuthMethod != auth.MethodJWT {
+		t.Fatalf("expected jwt auth_method, got %q", meJWT.AuthMethod)
+	}
+
+	reqRefresh := httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh", bytes.NewBufferString(fmt.Sprintf(`{"refresh_token":%q}`, regBody.RefreshToken)))
+	recRefresh := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recRefresh, reqRefresh)
+	if recRefresh.Code != http.StatusOK {
+		t.Fatalf("POST /auth/refresh status = %d, want 200 (body: %s)", recRefresh.Code, recRefresh.Body.String())
+	}
+
+	// 6. Logout deletes web_sessions row and clears cookie; old cookie fails with 401
+	reqLogout := httptest.NewRequest(http.MethodPost, "/api/v1/auth/logout", nil)
+	reqLogout.AddCookie(cookie)
+	recLogout := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recLogout, reqLogout)
+	if recLogout.Code != http.StatusNoContent {
+		t.Fatalf("POST /auth/logout status = %d, want 204", recLogout.Code)
+	}
+	reqMeAfterLogout := httptest.NewRequest(http.MethodGet, "/api/v1/auth/me", nil)
+	reqMeAfterLogout.AddCookie(cookie)
+	recMeAfterLogout := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recMeAfterLogout, reqMeAfterLogout)
+	if recMeAfterLogout.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /auth/me after logout status = %d, want 401", recMeAfterLogout.Code)
+	}
+
+	// 7. Re-login issues a new session cookie, then revoke CLI token
+	reqLogin := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"email":"budi@example.com","password":"password-aman-123"}`))
+	recLogin := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recLogin, reqLogin)
+	if recLogin.Code != http.StatusOK {
+		t.Fatalf("POST /auth/login status = %d, want 200 (body: %s)", recLogin.Code, recLogin.Body.String())
+	}
+	var newCookie *http.Cookie
+	for _, ck := range recLogin.Result().Cookies() {
+		if ck.Name == c.Config.Auth.Session.CookieName && ck.Value != "" {
+			newCookie = ck
+			break
+		}
+	}
+	if newCookie == nil {
+		t.Fatal("expected new session cookie after login")
+	}
+
+	reqRevoke := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/v1/auth/tokens/%d", tokResp.APIKey.ID), nil)
+	reqRevoke.AddCookie(newCookie)
+	recRevoke := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recRevoke, reqRevoke)
+	if recRevoke.Code != http.StatusNoContent {
+		t.Fatalf("DELETE /auth/tokens/{id} status = %d, want 204", recRevoke.Code)
+	}
+
+	reqCLIRevoked := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	reqCLIRevoked.Header.Set("Authorization", "Bearer "+tokResp.PlainTextKey)
+	recCLIRevoked := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recCLIRevoked, reqCLIRevoked)
+	if recCLIRevoked.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /me with revoked CLI token status = %d, want 401", recCLIRevoked.Code)
+	}
+}
+
+func TestAuthEndpointsRateLimiting(t *testing.T) {
+	cfg := testConfig()
+	cfg.Auth.RateLimit = config.RateLimitConfig{
+		RegisterMax:    2,
+		RegisterWindow: time.Minute,
+		LoginMax:       2,
+		LoginWindow:    time.Minute,
+	}
+	c, err := app.New(context.Background(), cfg, discardLogger())
+	if err != nil {
+		t.Fatalf("app.New() error: %v", err)
+	}
+	t.Cleanup(func() { _ = c.Close() })
+
+	// 1-2. Register allows up to RegisterMax=2 from same IP
+	for i := 1; i <= 2; i++ {
+		body := fmt.Sprintf(`{"name":"User %d","email":"user%d@example.com","password":"password-12345"}`, i, i)
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewBufferString(body))
+		req.RemoteAddr = "198.51.100.10:1234"
+		rec := httptest.NewRecorder()
+		c.Handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("register #%d status = %d, want 201 (body: %s)", i, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 3rd register from same IP returns 429 RATE_LIMITED
+	reqRegLimited := httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewBufferString(`{"name":"User 3","email":"user3@example.com","password":"password-12345"}`))
+	reqRegLimited.RemoteAddr = "198.51.100.10:5678"
+	recRegLimited := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recRegLimited, reqRegLimited)
+	if recRegLimited.Code != http.StatusTooManyRequests {
+		t.Fatalf("3rd register status = %d, want 429", recRegLimited.Code)
+	}
+
+	// 1-2. Login allows up to LoginMax=2 from same IP
+	for i := 1; i <= 2; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"email":"user1@example.com","password":"password-12345"}`))
+		req.RemoteAddr = "198.51.100.11:1234"
+		rec := httptest.NewRecorder()
+		c.Handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("login #%d status = %d, want 200 (body: %s)", i, rec.Code, rec.Body.String())
+		}
+	}
+
+	// 3rd login from same IP returns 429 RATE_LIMITED
+	reqLoginLimited := httptest.NewRequest(http.MethodPost, "/api/v1/auth/login", bytes.NewBufferString(`{"email":"user1@example.com","password":"password-12345"}`))
+	reqLoginLimited.RemoteAddr = "198.51.100.11:9999"
+	recLoginLimited := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recLoginLimited, reqLoginLimited)
+	if recLoginLimited.Code != http.StatusTooManyRequests {
+		t.Fatalf("3rd login status = %d, want 429", recLoginLimited.Code)
 	}
 }
 
@@ -257,6 +528,9 @@ func TestContainerCORSPreflight(t *testing.T) {
 	}
 	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "http://localhost:5173" {
 		t.Fatalf("Access-Control-Allow-Origin = %q, want %q", got, "http://localhost:5173")
+	}
+	if got := rec.Header().Get("Access-Control-Allow-Credentials"); got != "true" {
+		t.Fatalf("Access-Control-Allow-Credentials = %q, want true", got)
 	}
 }
 

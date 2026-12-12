@@ -9,11 +9,16 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+	"time"
 
 	"ngkos/api/internal/config"
 	"ngkos/api/internal/database"
 	"ngkos/api/migrations"
 )
+
+func init() {
+	time.Local = time.UTC
+}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -124,7 +129,7 @@ func run(args []string) error {
 		for _, st := range statuses {
 			appliedAt := "-"
 			if !st.AppliedAt.IsZero() {
-				appliedAt = st.AppliedAt.Format("2006-01-02 15:04:05")
+				appliedAt = st.AppliedAt.UTC().Format("2006-01-02 15:04:05")
 			}
 			fmt.Printf("%-8s %-6d %-32s %s\n", st.State, st.Source.Version, st.Source.Path, appliedAt)
 		}
