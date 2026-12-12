@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -22,6 +23,7 @@ type Container struct {
 	Config     *config.Config
 	Logger     *slog.Logger
 	DB         database.DB
+	Syncer     *database.AutoSyncer
 	Auth       *auth.Service
 	Categories categories.Repository
 	Handler    http.Handler
@@ -41,10 +43,36 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 		return nil, fmt.Errorf("init database: %w", err)
 	}
 
+	var syncer *database.AutoSyncer
+	if activeSync, ok := database.ActiveSyncer(db); ok {
+		syncer = database.NewAutoSyncer(activeSync, logger, database.AutoSyncConfig{
+			Interval:    cfg.Database.SyncInterval,
+			Timeout:     cfg.Database.SyncTimeout,
+			PushOnWrite: cfg.Database.SyncPushOnWrite,
+		})
+		if pulled, err := syncer.Pull(ctx); err != nil {
+			logger.WarnContext(ctx, "initial turso cloud pull failed; continuing with local replica", "error", err)
+		} else {
+			logger.InfoContext(ctx, "turso cloud sync active",
+				"pulled_changes", pulled,
+				"sync_interval", cfg.Database.SyncInterval.String(),
+				"push_on_write", cfg.Database.SyncPushOnWrite,
+			)
+		}
+	}
+
 	if cfg.Database.AutoMigrate {
-		if err := database.Migrate(ctx, db); err != nil {
+		applied, err := database.MigrateCount(ctx, db)
+		if err != nil {
 			_ = db.Close()
 			return nil, fmt.Errorf("migrate database: %w", err)
+		}
+		if applied > 0 && syncer != nil {
+			if err := syncer.Push(ctx); err != nil {
+				logger.WarnContext(ctx, "post-migration turso cloud push failed", "applied", applied, "error", err)
+			} else {
+				logger.InfoContext(ctx, "pushed auto-migrations to turso cloud", "applied", applied)
+			}
 		}
 	}
 
@@ -82,6 +110,11 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 	healthSvc := health.NewService(cfg.APIVersion, cfg.SchemaVersion, db)
 	healthHandler := health.NewHandler(healthSvc)
 
+	var afterWrite func(context.Context) error
+	if syncer != nil && syncer.PushOnWriteEnabled() {
+		afterWrite = syncer.Push
+	}
+
 	httpHandler := router.New(router.Dependencies{
 		Modules: []router.RouteRegistrar{
 			healthHandler,
@@ -90,12 +123,16 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 		},
 		Logger:         logger,
 		AllowedOrigins: cfg.AllowedOrigins,
+		AfterWrite:     afterWrite,
 	})
+
+	syncer.Start()
 
 	return &Container{
 		Config:     cfg,
 		Logger:     logger,
 		DB:         db,
+		Syncer:     syncer,
 		Auth:       authSvc,
 		Categories: categoryRepo,
 		Handler:    httpHandler,
@@ -116,8 +153,21 @@ func (c *Container) HTTPServer() *http.Server {
 
 // Close releases resources held by the container.
 func (c *Container) Close() error {
-	if c == nil || c.DB == nil {
+	if c == nil {
 		return nil
 	}
-	return c.DB.Close()
+	var errs []error
+	if c.Syncer != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), c.Config.Database.SyncTimeout)
+		defer cancel()
+		if err := c.Syncer.Stop(ctx); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	if c.DB != nil {
+		if err := c.DB.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }

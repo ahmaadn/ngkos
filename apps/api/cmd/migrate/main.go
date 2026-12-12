@@ -66,7 +66,7 @@ func run(args []string) error {
 	}
 	defer db.Close()
 
-	syncer, hasSync := db.(database.Syncer)
+	syncer, hasSync := database.ActiveSyncer(db)
 	if hasSync {
 		if _, err := syncer.Pull(ctx); err != nil {
 			return fmt.Errorf("pull turso sync state: %w", err)
@@ -156,6 +156,7 @@ func run(args []string) error {
 		if err := syncer.Push(ctx); err != nil {
 			return fmt.Errorf("push turso sync state: %w", err)
 		}
+		fmt.Println("synced changes to Turso Cloud")
 	}
 
 	return nil

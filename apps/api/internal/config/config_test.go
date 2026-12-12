@@ -12,9 +12,10 @@ func clearConfigEnv(t *testing.T) {
 	t.Helper()
 	keys := []string{
 		"PORT", "ENV", "API_VERSION", "SCHEMA_VERSION", "ALLOWED_ORIGINS", "LOG_LEVEL",
-		"DB_DSN", "DATABASE_URL", "DB_PATH",
+		"DB_DSN", "DATABASE_URL", "DB_PATH", "DB_MODE",
 		"TURSO_DATABASE_URL", "DB_REMOTE_URL", "TURSO_AUTH_TOKEN", "DB_AUTH_TOKEN",
-		"DB_SYNC_ENABLED", "DB_MAX_OPEN_CONNS", "DB_MAX_IDLE_CONNS", "DB_CONN_MAX_LIFETIME", "DB_PING_TIMEOUT", "DB_AUTO_MIGRATE",
+		"DB_SYNC_ENABLED", "DB_SYNC_INTERVAL", "DB_SYNC_TIMEOUT", "DB_SYNC_PUSH_ON_WRITE",
+		"DB_MAX_OPEN_CONNS", "DB_MAX_IDLE_CONNS", "DB_CONN_MAX_LIFETIME", "DB_PING_TIMEOUT", "DB_AUTO_MIGRATE",
 		"JWT_SECRET_KEY", "JWT_ALGORITHM", "JWT_EXPIRES_IN", "JWT_REFRESH_SECRET", "JWT_REFRESH_EXPIRES_IN", "JWT_ISSUER", "JWT_AUDIENCE",
 		"API_KEY_PREFIX", "API_KEY_HASH_SECRET", "API_KEY_DEFAULT_EXPIRES_DAYS",
 		"SESSION_COOKIE_NAME", "SESSION_TTL", "SESSION_COOKIE_SECURE", "SESSION_COOKIE_SAMESITE", "SESSION_COOKIE_DOMAIN",
@@ -54,8 +55,14 @@ func TestLoadFromDefaults(t *testing.T) {
 	if cfg.Database.Path != "./data/ngkos.db" {
 		t.Fatalf("Database.Path = %q, want ./data/ngkos.db", cfg.Database.Path)
 	}
+	if cfg.Database.Mode != DBModeLocal {
+		t.Fatalf("Database.Mode = %q, want %q", cfg.Database.Mode, DBModeLocal)
+	}
 	if cfg.Database.SyncEnabled {
 		t.Fatal("expected Database.SyncEnabled to default to false")
+	}
+	if cfg.Database.SyncInterval != 30*time.Second || cfg.Database.SyncTimeout != 10*time.Second || !cfg.Database.SyncPushOnWrite {
+		t.Fatalf("unexpected sync defaults: %+v", cfg.Database)
 	}
 	if cfg.Database.MaxOpenConns != 1 || cfg.Database.MaxIdleConns != 1 {
 		t.Fatalf("pool defaults = (%d, %d), want (1, 1)", cfg.Database.MaxOpenConns, cfg.Database.MaxIdleConns)
@@ -115,13 +122,34 @@ func TestLoadFromTursoSyncConfig(t *testing.T) {
 	t.Setenv("TURSO_DATABASE_URL", "libsql://ngkos-demo.turso.io")
 	t.Setenv("TURSO_AUTH_TOKEN", "tok_123")
 	t.Setenv("DB_SYNC_ENABLED", "true")
+	t.Setenv("DB_SYNC_INTERVAL", "15s")
+	t.Setenv("DB_SYNC_TIMEOUT", "20s")
+	t.Setenv("DB_SYNC_PUSH_ON_WRITE", "false")
 
 	cfg, err := LoadFrom("")
 	if err != nil {
 		t.Fatalf("LoadFrom() error: %v", err)
 	}
-	if !cfg.Database.SyncEnabled || cfg.Database.RemoteURL != "libsql://ngkos-demo.turso.io" || cfg.Database.AuthToken != "tok_123" {
+	if cfg.Database.Mode != DBModeSync || !cfg.Database.SyncEnabled || cfg.Database.RemoteURL != "libsql://ngkos-demo.turso.io" || cfg.Database.AuthToken != "tok_123" {
 		t.Fatalf("unexpected turso sync config: %+v", cfg.Database)
+	}
+	if cfg.Database.SyncInterval != 15*time.Second || cfg.Database.SyncTimeout != 20*time.Second || cfg.Database.SyncPushOnWrite {
+		t.Fatalf("unexpected turso sync tuning config: %+v", cfg.Database)
+	}
+}
+
+func TestLoadFromTursoRemoteConfig(t *testing.T) {
+	clearConfigEnv(t)
+	t.Setenv("DB_MODE", "remote")
+	t.Setenv("TURSO_DATABASE_URL", "libsql://ngkos-remote.turso.io")
+	t.Setenv("TURSO_AUTH_TOKEN", "tok_remote")
+
+	cfg, err := LoadFrom("")
+	if err != nil {
+		t.Fatalf("LoadFrom() error: %v", err)
+	}
+	if cfg.Database.Mode != DBModeRemote || cfg.Database.SyncEnabled || cfg.Database.RemoteURL != "libsql://ngkos-remote.turso.io" || cfg.Database.AuthToken != "tok_remote" {
+		t.Fatalf("unexpected turso remote config: %+v", cfg.Database)
 	}
 }
 
@@ -197,6 +225,30 @@ func TestLoadFromValidationErrors(t *testing.T) {
 		t.Setenv("JWT_SECRET_KEY", "ganti_dengan_64_karakter")
 		if _, err := LoadFrom(""); err == nil {
 			t.Fatal("expected error for placeholder JWT_SECRET_KEY in production")
+		}
+	})
+
+	t.Run("sync enabled without remote url", func(t *testing.T) {
+		clearConfigEnv(t)
+		t.Setenv("DB_SYNC_ENABLED", "true")
+		if _, err := LoadFrom(""); err == nil {
+			t.Fatal("expected error when DB_SYNC_ENABLED=true without TURSO_DATABASE_URL")
+		}
+	})
+
+	t.Run("remote mode without remote url", func(t *testing.T) {
+		clearConfigEnv(t)
+		t.Setenv("DB_MODE", "remote")
+		if _, err := LoadFrom(""); err == nil {
+			t.Fatal("expected error when DB_MODE=remote without TURSO_DATABASE_URL")
+		}
+	})
+
+	t.Run("invalid db mode", func(t *testing.T) {
+		clearConfigEnv(t)
+		t.Setenv("DB_MODE", "mysql")
+		if _, err := LoadFrom(""); err == nil {
+			t.Fatal("expected error for unsupported DB_MODE")
 		}
 	})
 }

@@ -22,4 +22,5 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
+	turso.tech/database/tursogo-serverless v0.0.0-20261212141900-e2429b213c22 // indirect
 )

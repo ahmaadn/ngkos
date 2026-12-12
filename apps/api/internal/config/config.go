@@ -25,13 +25,24 @@ type Config struct {
 	Auth              AuthConfig
 }
 
+// Supported database connection modes.
+const (
+	DBModeLocal  = "local"
+	DBModeSync   = "sync"
+	DBModeRemote = "remote"
+)
+
 // DatabaseConfig configures the Turso database connection.
 type DatabaseConfig struct {
+	Mode            string
 	DSN             string
 	Path            string
 	RemoteURL       string
 	AuthToken       string
 	SyncEnabled     bool
+	SyncInterval    time.Duration
+	SyncTimeout     time.Duration
+	SyncPushOnWrite bool
 	MaxOpenConns    int
 	MaxIdleConns    int
 	ConnMaxLifetime time.Duration
@@ -102,6 +113,18 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 	env := p.str("ENV", "development")
 	isProd := strings.EqualFold(env, "production")
 
+	syncEnabled := p.bool("DB_SYNC_ENABLED", false)
+	defaultDBMode := DBModeLocal
+	if syncEnabled {
+		defaultDBMode = DBModeSync
+	}
+	dbMode := p.oneOf("DB_MODE", defaultDBMode, false, DBModeLocal, DBModeSync, DBModeRemote)
+	if dbMode == DBModeSync {
+		syncEnabled = true
+	} else if dbMode == DBModeRemote {
+		syncEnabled = false
+	}
+
 	cfg := &Config{
 		Env:               env,
 		Port:              p.port("PORT", "8000"),
@@ -115,11 +138,15 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 		ShutdownTimeout:   p.duration("SHUTDOWN_TIMEOUT", 10*time.Second),
 		LogLevel:          p.logLevel("LOG_LEVEL", "info"),
 		Database: DatabaseConfig{
+			Mode:            dbMode,
 			DSN:             p.str("DB_DSN", p.str("DATABASE_URL", "")),
 			Path:            p.str("DB_PATH", "./data/ngkos.db"),
 			RemoteURL:       p.str("TURSO_DATABASE_URL", p.str("DB_REMOTE_URL", "")),
 			AuthToken:       p.str("TURSO_AUTH_TOKEN", p.str("DB_AUTH_TOKEN", "")),
-			SyncEnabled:     p.bool("DB_SYNC_ENABLED", false),
+			SyncEnabled:     syncEnabled,
+			SyncInterval:    p.duration("DB_SYNC_INTERVAL", 30*time.Second),
+			SyncTimeout:     p.duration("DB_SYNC_TIMEOUT", 10*time.Second),
+			SyncPushOnWrite: p.bool("DB_SYNC_PUSH_ON_WRITE", true),
 			MaxOpenConns:    p.intMin("DB_MAX_OPEN_CONNS", 1, 1),
 			MaxIdleConns:    p.intMin("DB_MAX_IDLE_CONNS", 1, 0),
 			ConnMaxLifetime: p.duration("DB_CONN_MAX_LIFETIME", 5*time.Minute),
@@ -161,6 +188,9 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 	}
 	if p.err != nil {
 		return nil, p.err
+	}
+	if (cfg.Database.Mode == DBModeSync || cfg.Database.Mode == DBModeRemote) && strings.TrimSpace(cfg.Database.RemoteURL) == "" {
+		return nil, fmt.Errorf("DB_MODE=%s requires TURSO_DATABASE_URL (or DB_REMOTE_URL) to be set", cfg.Database.Mode)
 	}
 	return cfg, nil
 }

@@ -52,3 +52,5 @@ modernc.org/sqlite v1.64.0 h1:xCoLcRc2g33gLkmaRrcsJLitr4TRMQGGb3H4HYs3mbM=
 modernc.org/sqlite v1.64.0/go.mod h1:Jzjh1mt4s0HuQ0KvtB1LIuHiGRmU2D5pgj8dUhW7/SE=
 turso.tech/database/tursogo v0.8.4 h1:Efk4SmeFGmYrpP6lJzrpHI61E9F4mKNPPJkfQaWIuuM=
 turso.tech/database/tursogo v0.8.4/go.mod h1:cqgEMkw4IaoCROXYo6togf9EonYF2v1Ftk6dL9QML8Y=
+turso.tech/database/tursogo-serverless v0.0.0-20261212141900-e2429b213c22 h1:2W1mAQ2xmvnXIjznp/UYII0z1LuIs3t0ZjFfjf+Dz1E=
+turso.tech/database/tursogo-serverless v0.0.0-20261212141900-e2429b213c22/go.mod h1:KWrz0BzLKiXUkLmM5HXyr/gWA8ySNZexfW0NV0GGk0A=

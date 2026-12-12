@@ -2,6 +2,7 @@
 package router
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
@@ -19,6 +20,7 @@ type Dependencies struct {
 	Modules        []RouteRegistrar
 	Logger         *slog.Logger
 	AllowedOrigins []string
+	AfterWrite     func(context.Context) error
 }
 
 // New constructs the root http.Handler mounted at /api/v1 with global middleware.
@@ -46,6 +48,7 @@ func New(deps Dependencies) http.Handler {
 		middleware.RequestID,
 		middleware.Logger(logger),
 		middleware.CORS(deps.AllowedOrigins),
+		middleware.SyncAfterWrite(logger, deps.AfterWrite),
 	)
 }
 

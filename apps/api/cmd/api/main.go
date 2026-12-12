@@ -56,6 +56,8 @@ func run() error {
 			"env", cfg.Env,
 			"api_version", cfg.APIVersion,
 			"schema_version", cfg.SchemaVersion,
+			"db_mode", cfg.Database.Mode,
+			"turso_sync", container.Syncer != nil,
 		)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err

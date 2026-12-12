@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	turso "turso.tech/database/tursogo"
+	tursoserverless "turso.tech/database/tursogo-serverless"
 
 	"ngkos/api/internal/config"
 )
@@ -26,9 +27,13 @@ var (
 )
 
 func openTurso(ctx context.Context, cfg config.DatabaseConfig) (*TursoDB, error) {
-	dsn := BuildDSN(cfg)
-	if err := ensureDir(dsn); err != nil {
-		return nil, fmt.Errorf("prepare turso directory: %w", err)
+	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
+	if mode == "" {
+		if cfg.SyncEnabled {
+			mode = config.DBModeSync
+		} else {
+			mode = config.DBModeLocal
+		}
 	}
 
 	var (
@@ -37,7 +42,22 @@ func openTurso(ctx context.Context, cfg config.DatabaseConfig) (*TursoDB, error)
 		err    error
 	)
 
-	if remoteURL := strings.TrimSpace(cfg.RemoteURL); cfg.SyncEnabled && remoteURL != "" {
+	remoteURL := strings.TrimSpace(cfg.RemoteURL)
+	switch mode {
+	case config.DBModeRemote:
+		if remoteURL == "" {
+			return nil, fmt.Errorf("DB_MODE=remote requires TURSO_DATABASE_URL")
+		}
+		connector := tursoserverless.NewConnector(remoteURL, strings.TrimSpace(cfg.AuthToken))
+		sqlDB = sql.OpenDB(connector)
+	case config.DBModeSync:
+		if remoteURL == "" {
+			return nil, fmt.Errorf("DB_MODE=sync requires TURSO_DATABASE_URL")
+		}
+		dsn := BuildDSN(cfg)
+		if err := ensureDir(dsn); err != nil {
+			return nil, fmt.Errorf("prepare turso directory: %w", err)
+		}
 		syncDB, err = turso.NewTursoSyncDb(ctx, turso.TursoSyncDbConfig{
 			Path:      dsn,
 			RemoteUrl: remoteURL,
@@ -50,8 +70,17 @@ func openTurso(ctx context.Context, cfg config.DatabaseConfig) (*TursoDB, error)
 		if err != nil {
 			return nil, fmt.Errorf("connect turso sync database: %w", err)
 		}
-	} else if sqlDB, err = sql.Open("turso", dsn); err != nil {
-		return nil, fmt.Errorf("open turso database: %w", err)
+	case config.DBModeLocal:
+		dsn := BuildDSN(cfg)
+		if err := ensureDir(dsn); err != nil {
+			return nil, fmt.Errorf("prepare turso directory: %w", err)
+		}
+		sqlDB, err = sql.Open("turso", dsn)
+		if err != nil {
+			return nil, fmt.Errorf("open turso database: %w", err)
+		}
+	default:
+		return nil, fmt.Errorf("unsupported database mode %q", mode)
 	}
 
 	if cfg.MaxOpenConns > 0 {
