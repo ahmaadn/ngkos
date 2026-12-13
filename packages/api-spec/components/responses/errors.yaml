@@ -77,3 +77,13 @@ InternalError:
         error:
           code: INTERNAL_ERROR
           message: Terjadi kesalahan pada server.
+TooManyRequestsError:
+  description: Unexpected server or database error.
+  content:
+    application/json:
+      schema:
+        $ref: "../schemas/common.yaml#/ErrorResponse"
+      example:
+        error:
+          code: RATE_LIMITED
+          message: Terlalu banyak percobaan login. Coba lagi nanti.
