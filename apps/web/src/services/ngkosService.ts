@@ -59,10 +59,14 @@ const STATUS_RANK: Record<"planned" | "bought" | "skipped", number> = {
  * Application service coordinating domain queries, computed views, and business rules.
  */
 export class NgkosService {
-  private readonly repo: INgkosRepository;
+  private repo: INgkosRepository;
 
   constructor(repo: INgkosRepository) {
     this.repo = repo;
+  }
+
+  switchBookStorage(storageKey: string): void {
+    this.repo = new LocalStorageRepository(storageKey);
   }
 
   // -------------------------------------------------------------------------

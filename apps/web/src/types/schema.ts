@@ -6,6 +6,29 @@ export type TransactionType = "income" | "expense" | "transfer";
 export type PlanStatus = "planned" | "bought" | "skipped";
 export type PlanPriority = "low" | "medium" | "high";
 export type ThemeMode = "dark" | "light";
+export type BookColor = "blue" | "emerald" | "violet" | "amber" | "rose";
+
+/** Cashbook workspace entity for multi-book switching. */
+export interface Book {
+  id: string;
+  name: string;
+  slug: string;
+  color: BookColor;
+  storageKey: string;
+  created_at: string;
+}
+
+export interface CreateBookInput {
+  name: string;
+  slug?: string;
+  color?: BookColor;
+}
+
+export interface UpdateBookInput {
+  name?: string;
+  slug?: string;
+  color?: BookColor;
+}
 
 /** Account table entity (`accounts`). */
 export interface Account {

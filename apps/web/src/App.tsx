@@ -1,5 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
-import { Layout } from "./components/Layout";
+import { Layout } from "./layouts/default/layout";
 import { AppProvider } from "./context/AppContext";
 import { BillsPage } from "./pages/BillsPage";
 import { BudgetsPage } from "./pages/BudgetsPage";

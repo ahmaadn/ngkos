@@ -8,100 +8,18 @@ import {
   Tooltip,
 } from "@heroui/react";
 import {
-  ArrowLeftRight,
   Calendar,
   ChevronLeft,
   ChevronRight,
-  LayoutDashboard,
   Menu,
   Moon,
-  PieChart,
   Plus,
-  ReceiptText,
-  Settings,
-  ShoppingBag,
   Sun,
-  WalletCards,
 } from "lucide-react";
-import { useApp } from "../context/AppContext";
-import { formatMonthLabel, getCurrentMonthKey } from "../utils/date";
-
-interface NavItem {
-  to: string;
-  label: string;
-  shortLabel: string;
-  icon: typeof LayoutDashboard;
-}
-
-interface NavGroup {
-  title: string;
-  items: readonly NavItem[];
-}
-
-const NAV_GROUPS: readonly NavGroup[] = [
-  {
-    title: "Utama",
-    items: [
-      {
-        to: "/",
-        label: "Ringkasan",
-        shortLabel: "Ringkas",
-        icon: LayoutDashboard,
-      },
-      {
-        to: "/transactions",
-        label: "Transaksi",
-        shortLabel: "Transaksi",
-        icon: ArrowLeftRight,
-      },
-    ],
-  },
-  {
-    title: "Perencanaan",
-    items: [
-      {
-        to: "/budgets",
-        label: "Anggaran",
-        shortLabel: "Anggaran",
-        icon: PieChart,
-      },
-      {
-        to: "/bills",
-        label: "Tagihan Rutin",
-        shortLabel: "Tagihan",
-        icon: ReceiptText,
-      },
-      {
-        to: "/plans",
-        label: "Rencana Beli",
-        shortLabel: "Rencana",
-        icon: ShoppingBag,
-      },
-    ],
-  },
-  {
-    title: "Sistem",
-    items: [
-      {
-        to: "/master-data",
-        label: "Akun & Kategori",
-        shortLabel: "Akun",
-        icon: WalletCards,
-      },
-      {
-        to: "/settings",
-        label: "Pengaturan",
-        shortLabel: "Atur",
-        icon: Settings,
-      },
-    ],
-  },
-];
-
-const ALL_NAV_ITEMS: readonly NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
-
-const MOBILE_LEFT_PATHS = new Set(["/", "/transactions"]);
-const MOBILE_RIGHT_PATHS = new Set(["/budgets"]);
+import { BookSwitcher } from "../../components/BookSwitcher";
+import { useApp } from "../../context/AppContext";
+import { formatMonthLabel, getCurrentMonthKey } from "../../utils/date";
+import {ALL_NAV_ITEMS, MOBILE_LEFT_PATHS, MOBILE_RIGHT_PATHS, NAV_GROUPS} from "./nav"
 
 function SidebarNavList({ onNavigate }: { onNavigate?: () => void }) {
   return (
@@ -175,14 +93,8 @@ export function Layout({ children }: { children: ReactNode }) {
       {/* Desktop Sidebar — HeroUI Docs style */}
       <aside className="hidden w-60 shrink-0 lg:block">
         <div className="sticky top-0 flex h-screen flex-col border-r border-separator/60 bg-background">
-          <div className="flex h-16 items-center gap-2.5 px-5">
-            <span className="flex size-7 items-center justify-center rounded-lg bg-foreground text-background font-mono-num text-xs font-bold">
-              ng
-            </span>
-            <span className="text-base font-bold tracking-tight text-foreground">
-              ngkos
-            </span>
-            <span className="text-xs text-muted">Kos</span>
+          <div className="flex h-16 items-center px-3">
+            <BookSwitcher />
           </div>
 
           <ScrollShadow className="flex-1 px-3 py-2">
@@ -213,16 +125,8 @@ export function Layout({ children }: { children: ReactNode }) {
         <Drawer.Content placement="left">
           <Drawer.Dialog>
             <Drawer.CloseTrigger />
-            <Drawer.Header>
-              <div className="flex items-center gap-2.5">
-                <span className="flex size-7 items-center justify-center rounded-lg bg-foreground text-background font-mono-num text-xs font-bold">
-                  ng
-                </span>
-                <Drawer.Heading className="text-base font-bold">
-                  ngkos
-                </Drawer.Heading>
-                <span className="text-xs text-muted">Kos</span>
-              </div>
+            <Drawer.Header className="pr-10">
+              <BookSwitcher onBookSelected={() => setMobileMenuOpen(false)} />
             </Drawer.Header>
             <Drawer.Body className="py-2">
               <SidebarNavList onNavigate={() => setMobileMenuOpen(false)} />

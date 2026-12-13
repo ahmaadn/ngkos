@@ -1,8 +1,21 @@
-import type { AccountType, CategoryType } from "../types/schema";
+import type { AccountType, BookColor, CategoryType } from "../types/schema";
 
 export const STORAGE_KEY = "ngkos.web.db.v2";
+export const BOOKS_STORAGE_KEY = "ngkos.web.books";
+export const ACTIVE_BOOK_STORAGE_KEY = "ngkos.web.active_book";
 export const THEME_STORAGE_KEY = "ngkos.web.theme";
 export const SCHEMA_VERSION = 2;
+
+export const BOOK_COLOR_STYLES: Record<
+  BookColor,
+  { label: string; badgeClass: string }
+> = {
+  blue: { label: "Biru", badgeClass: "bg-blue-600 text-white" },
+  emerald: { label: "Hijau", badgeClass: "bg-emerald-600 text-white" },
+  violet: { label: "Ungu", badgeClass: "bg-violet-600 text-white" },
+  amber: { label: "Kuning", badgeClass: "bg-amber-500 text-white" },
+  rose: { label: "Merah", badgeClass: "bg-rose-600 text-white" },
+};
 
 export const DEFAULT_ACCOUNT_NAME = "Tunai";
 export const DEFAULT_PLAN_GROUP_NAME = "Umum";
