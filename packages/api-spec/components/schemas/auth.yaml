@@ -5,7 +5,7 @@ AuthClientType:
 
 AuthMethod:
   type: string
-  enum: [jwt, api_key]
+  enum: [jwt, session, api_token]
 
 UserProfile:
   type: object
@@ -61,7 +61,7 @@ LoginRequest:
 
 AuthTokenResponse:
   type: object
-  required: [access_token, refresh_token, token_type, expires_in, user]
+  required: [user]
   properties:
     access_token:
       type: string
@@ -78,6 +78,50 @@ AuthTokenResponse:
       example: 900
     user:
       $ref: "#/UserProfile"
+
+OnboardingStatusResponse:
+  type: object
+  required: [needs_onboarding, has_users]
+  properties:
+    needs_onboarding:
+      type: boolean
+      description: True when no real user accounts exist yet (first-account onboarding required).
+      example: true
+    has_users:
+      type: boolean
+      description: True when at least one real user account is registered.
+      example: false
+
+PasswordResetRequest:
+  type: object
+  required: [email]
+  properties:
+    email:
+      type: string
+      format: email
+      maxLength: 255
+      example: budi@example.com
+
+PasswordResetRequestResponse:
+  type: object
+  required: [message]
+  properties:
+    message:
+      type: string
+      example: Jika email terdaftar, instruksi reset password telah dikirim.
+
+PasswordResetConfirmRequest:
+  type: object
+  required: [token, new_password]
+  properties:
+    token:
+      type: string
+      minLength: 1
+    new_password:
+      type: string
+      format: password
+      minLength: 8
+      maxLength: 128
 
 RefreshTokenRequest:
   type: object

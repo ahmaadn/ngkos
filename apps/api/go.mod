@@ -15,6 +15,7 @@ require (
 	github.com/go-playground/validator/v10 v10.30.6 // indirect
 	github.com/leodido/go-urn v1.5.0 // indirect
 	github.com/mfridman/interpolate v0.2.0 // indirect
+	github.com/resend/resend-go/v4 v4.16.1 // indirect
 	github.com/tursodatabase/turso-go-platform-libs v0.8.4 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
 	golang.org/x/crypto v0.58.0 // indirect
@@ -22,4 +23,5 @@ require (
 	golang.org/x/sys v0.50.0 // indirect
 	golang.org/x/text v0.44.0 // indirect
 	modernc.org/sqlite v1.64.0 // indirect
+	turso.tech/database/tursogo-serverless v0.0.0-20261212141900-e2429b213c22 // indirect
 )

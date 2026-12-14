@@ -9,11 +9,16 @@ import (
 	"os/signal"
 	"strconv"
 	"syscall"
+	"time"
 
 	"ngkos/api/internal/config"
 	"ngkos/api/internal/database"
 	"ngkos/api/migrations"
 )
+
+func init() {
+	time.Local = time.UTC
+}
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -61,7 +66,7 @@ func run(args []string) error {
 	}
 	defer db.Close()
 
-	syncer, hasSync := db.(database.Syncer)
+	syncer, hasSync := database.ActiveSyncer(db)
 	if hasSync {
 		if _, err := syncer.Pull(ctx); err != nil {
 			return fmt.Errorf("pull turso sync state: %w", err)
@@ -124,7 +129,7 @@ func run(args []string) error {
 		for _, st := range statuses {
 			appliedAt := "-"
 			if !st.AppliedAt.IsZero() {
-				appliedAt = st.AppliedAt.Format("2006-01-02 15:04:05")
+				appliedAt = st.AppliedAt.UTC().Format("2006-01-02 15:04:05")
 			}
 			fmt.Printf("%-8s %-6d %-32s %s\n", st.State, st.Source.Version, st.Source.Path, appliedAt)
 		}
@@ -151,6 +156,7 @@ func run(args []string) error {
 		if err := syncer.Push(ctx); err != nil {
 			return fmt.Errorf("push turso sync state: %w", err)
 		}
+		fmt.Println("synced changes to Turso Cloud")
 	}
 
 	return nil

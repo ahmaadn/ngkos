@@ -10,10 +10,15 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"ngkos/api/internal/app"
 	"ngkos/api/internal/config"
 )
+
+func init() {
+	time.Local = time.UTC
+}
 
 func main() {
 	if err := run(); err != nil {
@@ -51,6 +56,8 @@ func run() error {
 			"env", cfg.Env,
 			"api_version", cfg.APIVersion,
 			"schema_version", cfg.SchemaVersion,
+			"db_mode", cfg.Database.Mode,
+			"turso_sync", container.Syncer != nil,
 		)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err

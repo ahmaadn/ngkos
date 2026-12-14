@@ -7,6 +7,15 @@ ApiKeyIdPath:
     format: int64
     minimum: 1
 
+BookIdPath:
+  name: bookId
+  in: path
+  required: true
+  schema:
+    type: integer
+    format: int64
+    minimum: 1
+
 AccountIdPath:
   name: accountId
   in: path

@@ -1,16 +1,16 @@
 ---
-name: HeroUI Default Theme
+name: ngkos Theme (Base Zinc + Theme Yellow)
 library: "@heroui/react"
 styles: "@heroui/styles"
 modes:
   - light
   - dark
-source: "https://github.com/heroui-inc/heroui/blob/v3/packages/styles/themes/default/variables.css"
+source: "src/styles/globals.css"
 ---
 
-# HeroUI Default Theme
+# ngkos Design System (HeroUI v3 — Base Zinc + Theme Yellow)
 
-Use this file as the visual implementation contract when building a product with HeroUI v3. It describes the default HeroUI theme for designers and coding agents. The theme CSS remains the source of truth.
+Use this file as the visual implementation contract when building `apps/web` with HeroUI v3. It documents the customized Base Zinc + Theme Yellow theme defined in `src/styles/globals.css` on top of `@heroui/styles`. The theme CSS (`src/styles/globals.css`) remains the source of truth.
 
 ## Setup
 
@@ -38,38 +38,57 @@ Use `class="light"` or `data-theme="light"` for light mode and `class="dark"` or
 - Keep interactions accessible, keyboard friendly, and visibly focused.
 - Let semantic tokens adapt the interface between light and dark modes.
 
+## Architecture & Component Placement
+
+`apps/web` uses a feature-based architecture with unidirectional imports (`app → features → components, hooks, lib`), enforced by ESLint (`eslint-plugin-boundaries`) and no-barrel rules:
+
+- **`src/components/ui/`**: Shared UI primitives and HeroUI wrappers (`confirm-dialog.tsx`, `form-select.tsx`, `kpi-card.tsx`) reused across features.
+- **`src/components/layout/`**: Shared application shell (`app-shell.tsx`, `sidebar.tsx`, `nav-items.ts`) with no imports from `features/`.
+- **`src/features/<feature>/components/`**: Feature-specific UI components, modals, and forms. Features must never import other features.
+- **`src/app/routes/`**: Thin route pages that compose feature components and layout.
+- **`src/lib/utils.ts`**: Provides `cn()` (`clsx` + `tailwind-merge`) for composing conditional Tailwind classes.
+
+Follow the reuse hierarchy: use an existing HeroUI component first, wrap or add variants next, and only build a custom component when the requirement is genuinely specialized.
+
 ## Colors
 
 Use semantic HeroUI tokens and Tailwind utilities in product code. Raw values are included for design handoff and visual QA only. Do not branch component code by color mode.
 
 | Role | Tailwind utilities | CSS variables | Light | Dark | Purpose |
 | --- | --- | --- | --- | --- | --- |
-| Canvas | `bg-background text-foreground` | `--background`, `--foreground` | `oklch(0.9702 0 0)`, `oklch(0.2103 0.0059 285.89)` | `oklch(12% 0.005 285.823)`, `oklch(0.9911 0 0)` | Page background and primary content |
-| Surface | `bg-surface text-surface-foreground` | `--surface`, `--surface-foreground` | white, foreground | `oklch(0.2103 0.0059 285.89)`, foreground | Cards and non-floating containers |
-| Secondary surface | `bg-surface-secondary` | `--surface-secondary` | `oklch(0.9524 0.0013 286.37)` | `oklch(0.257 0.0037 286.14)` | Nested or lower-emphasis regions |
-| Tertiary surface | `bg-surface-tertiary` | `--surface-tertiary` | `oklch(0.9373 0.0013 286.37)` | `oklch(0.2721 0.0024 247.91)` | Stronger surface separation |
+| Canvas | `bg-background text-foreground` | `--background`, `--foreground` | `oklch(0.985 0.002 285.82)`, `oklch(0.21 0.006 285.89)` | `oklch(0.141 0.005 285.82)`, `oklch(0.985 0.002 285.82)` | Page background and primary content |
+| Surface | `bg-surface text-surface-foreground` | `--surface`, `--surface-foreground` | `oklch(1 0 0)` (white), `oklch(0.21 0.006 285.89)` | `oklch(0.21 0.006 285.89)`, `oklch(0.985 0.002 285.82)` | Cards and non-floating containers |
+| Secondary surface | `bg-surface-secondary text-surface-secondary-foreground` | `--surface-secondary`, `--surface-secondary-foreground` | `oklch(0.967 0.002 286.38)`, `oklch(0.21 0.006 285.89)` | `oklch(0.255 0.006 286.03)`, `oklch(0.985 0.002 285.82)` | Nested or lower-emphasis regions |
+| Tertiary surface | `bg-surface-tertiary text-surface-tertiary-foreground` | `--surface-tertiary`, `--surface-tertiary-foreground` | `oklch(0.945 0.003 286.38)`, `oklch(0.21 0.006 285.89)` | `oklch(0.295 0.006 286.03)`, `oklch(0.985 0.002 285.82)` | Stronger surface separation |
 | Overlay | `bg-overlay text-overlay-foreground` | `--overlay`, `--overlay-foreground` | white, foreground | `oklch(0.2103 0.0059 285.89)`, foreground | Popovers, menus, dialogs, and tooltips |
 | Backdrop | `bg-backdrop` | `--backdrop` | black at 50% | black at 60% | Content dimming behind overlays |
-| Muted content | `text-muted` | `--muted` | `oklch(0.5517 0.0138 285.94)` | `oklch(70.5% 0.015 286.067)` | Supporting text and secondary icons |
-| Neutral action | `bg-default text-default-foreground` | `--default`, `--default-foreground` | `oklch(94% 0.001 286.375)`, eclipse | `oklch(27.4% 0.006 286.033)`, snow | Neutral controls and selected states |
-| Accent | `bg-accent text-accent-foreground` | `--accent`, `--accent-foreground` | `oklch(0.6204 0.195 253.83)`, snow | same as light | Primary actions, focus, and emphasis |
+| Muted content | `text-muted` | `--muted` | `oklch(0.552 0.014 285.94)` | `oklch(0.705 0.015 286.07)` | Supporting text and secondary icons |
+| Neutral action | `bg-default text-default-foreground` | `--default`, `--default-foreground` | `oklch(0.94 0.003 286.38)`, `oklch(0.21 0.006 285.89)` | `oklch(0.274 0.006 286.03)`, `oklch(0.985 0.002 285.82)` | Neutral controls and selected states |
+| Accent (Primary) | `bg-accent text-accent-foreground` | `--accent`, `--accent-foreground` | `oklch(0.84 0.175 88)`, `oklch(0.21 0.006 285.89)` | `oklch(0.84 0.175 88)`, `oklch(0.18 0.006 285.89)` | Primary actions, active emphasis (Theme Yellow) |
+| Accent soft | `bg-accent-soft text-accent-soft-foreground` | `--accent-soft`, `--accent-soft-foreground`, `--accent-soft-hover` | 18% `--accent`, `oklch(0.42 0.105 78)`, 26% `--accent` | 16% `--accent`, `oklch(0.88 0.14 90)`, 24% `--accent` | Subtle highlighted chips, active nav, and soft badges |
 | Success | `bg-success text-success-foreground` | `--success`, `--success-foreground` | `oklch(0.7329 0.1935 150.81)`, eclipse | same as light | Positive outcomes and completed states |
 | Warning | `bg-warning text-warning-foreground` | `--warning`, `--warning-foreground` | `oklch(0.7819 0.1585 72.33)`, eclipse | `oklch(0.8203 0.1388 76.34)`, eclipse | Caution and attention |
 | Danger | `bg-danger text-danger-foreground` | `--danger`, `--danger-foreground` | `oklch(0.6532 0.2328 25.74)`, snow | `oklch(0.594 0.1967 24.63)`, snow | Errors and destructive actions |
 | Field | `bg-field text-field-foreground` | `--field-background`, `--field-foreground` | white, eclipse | eclipse, foreground | Inputs and interactive fields |
-| Border | `border-border` | `--border` | `oklch(90% 0.004 286.32)` | `oklch(28% 0.006 286.033)` | Component boundaries |
-| Separator | `border-separator` | `--separator` | `oklch(92% 0.004 286.32)` | `oklch(25% 0.006 286.033)` | Quiet structural dividers |
+| Border | `border-border` | `--border` | `oklch(0.90 0.004 286.32)` | `oklch(0.285 0.006 286.03)` | Component boundaries |
+| Separator | `border-separator` | `--separator` | `oklch(0.92 0.004 286.32)` | `oklch(0.255 0.006 286.03)` | Quiet structural dividers |
+| Focus | `ring-focus` | `--focus` | `oklch(0.75 0.16 84)` | `var(--accent)` | Visible keyboard focus rings |
+| Link | `text-link` | `--link` | `oklch(0.48 0.12 80)` | `oklch(0.86 0.16 90)` | Inline links and text actions |
 
 Hover, focus, soft, inverse, and secondary or tertiary border colors are derived with `color-mix()`. Use utilities such as `bg-accent-hover`, `bg-accent-soft`, `text-accent-soft-foreground`, `border-border-secondary`, and `border-separator-secondary` instead of recreating those formulas.
 
 ## Typography
 
-HeroUI inherits the application's font family and uses Tailwind's type scale. Preserve the component defaults unless the product has its own type system.
+The app defines custom font families in `src/styles/globals.css`:
+
+- `--font-sans`: `"Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` (body and UI copy)
+- `--font-heading`: `"Manrope", "Outfit", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif` (headings `h1`–`h6`, `.card__title`, `.modal__heading`, `.alert-dialog__heading`, `.drawer__heading`)
+- `--font-mono`: `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace` (used by `.font-mono-num` with `tabular-nums`)
 
 - Use concise, descriptive headings in sentence case.
 - Use `text-foreground` for primary content and `text-muted` for supporting content.
 - Keep body copy readable with a comfortable line height and constrained line length.
-- Use tabular numbers for changing metrics, prices, counters, and aligned numeric data.
+- Use `.font-mono-num` (tabular numbers) for changing metrics, prices, counters, and aligned numeric data.
 - Avoid all-caps labels except for short, established conventions.
 
 ## Layout
@@ -84,18 +103,18 @@ The spacing base is `--spacing: 0.25rem`, giving the system a 4px rhythm through
 
 ## Shapes
 
-The base radius is `--radius: 0.5rem` (8px). The default field radius is `--field-radius: calc(var(--radius) * 1.5)` (12px).
+The base radius is `--radius: 0.25rem` (4px). The field and button radius is `--field-radius: 0.5rem` (8px). `.tabs__tab` and `.tabs__indicator` use `calc(var(--radius) * 1.5)` (6px).
 
 | Utility | Formula | Default value |
 | --- | --- | --- |
-| `rounded-xs` | `calc(var(--radius) * 0.25)` | 2px |
-| `rounded-sm` | `calc(var(--radius) * 0.5)` | 4px |
-| `rounded-md` | `calc(var(--radius) * 0.75)` | 6px |
-| `rounded-lg` | `calc(var(--radius) * 1)` | 8px |
-| `rounded-xl` | `calc(var(--radius) * 1.5)` | 12px |
-| `rounded-2xl` | `calc(var(--radius) * 2)` | 16px |
-| `rounded-3xl` | `calc(var(--radius) * 3)` | 24px |
-| `rounded-4xl` | `calc(var(--radius) * 4)` | 32px |
+| `rounded-xs` | `calc(var(--radius) * 0.25)` | 1px |
+| `rounded-sm` | `calc(var(--radius) * 0.5)` | 2px |
+| `rounded-md` | `calc(var(--radius) * 0.75)` | 3px |
+| `rounded-lg` | `calc(var(--radius) * 1)` | 4px |
+| `rounded-xl` | `calc(var(--radius) * 1.5)` | 6px |
+| `rounded-2xl` | `calc(var(--radius) * 2)` | 8px |
+| `rounded-3xl` | `calc(var(--radius) * 3)` | 12px |
+| `rounded-4xl` | `calc(var(--radius) * 4)` | 16px |
 
 Use the scale consistently. Inner media and nested surfaces should have a visibly related, usually smaller, radius than their parent.
 
