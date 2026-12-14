@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "./styles/globals.css";
-import App from "./App";
+import "@/styles/globals.css";
+import { AppProviders } from "@/app/providers";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) {
@@ -10,6 +10,6 @@ if (!rootEl) {
 
 createRoot(rootEl).render(
   <StrictMode>
-    <App />
+    <AppProviders />
   </StrictMode>
 );

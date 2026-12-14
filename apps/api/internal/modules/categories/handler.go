@@ -8,32 +8,35 @@ import (
 
 	"ngkos/api/internal/database"
 	"ngkos/api/internal/http/httpx"
+	"ngkos/api/internal/http/middleware"
 )
 
 // Handler exposes HTTP CRUD endpoints for categories.
 type Handler struct {
 	svc    *Service
 	logger *slog.Logger
+	authMW middleware.Middleware
 }
 
-// NewHandler constructs a category Handler backed by svc.
-func NewHandler(svc *Service, logger *slog.Logger) *Handler {
+// NewHandler constructs a category Handler backed by svc and optional route auth middleware.
+func NewHandler(svc *Service, logger *slog.Logger, authMW middleware.Middleware) *Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
 	return &Handler{
 		svc:    svc,
 		logger: logger,
+		authMW: authMW,
 	}
 }
 
 // RegisterRoutes registers category endpoints on mux.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /categories", h.List)
-	mux.HandleFunc("POST /categories", h.Create)
-	mux.HandleFunc("GET /categories/{categoryId}", h.GetByID)
-	mux.HandleFunc("PATCH /categories/{categoryId}", h.Update)
-	mux.HandleFunc("DELETE /categories/{categoryId}", h.Delete)
+	mux.Handle("GET /categories", middleware.Wrap(h.List, h.authMW))
+	mux.Handle("POST /categories", middleware.Wrap(h.Create, h.authMW))
+	mux.Handle("GET /categories/{categoryId}", middleware.Wrap(h.GetByID, h.authMW))
+	mux.Handle("PATCH /categories/{categoryId}", middleware.Wrap(h.Update, h.authMW))
+	mux.Handle("DELETE /categories/{categoryId}", middleware.Wrap(h.Delete, h.authMW))
 }
 
 // List handles GET /api/v1/categories.

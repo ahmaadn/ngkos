@@ -34,7 +34,9 @@ security:
 
 tags:
   - name: Auth
-    description: User registration, JWT login/refresh/logout for Web, and API Key management for CLI.
+    description: User registration, onboarding status, JWT login/refresh/logout for Web, password reset, and API Key management for CLI.
+  - name: Books
+    description: User-scoped cashbook workspaces.
   - name: System
     description: Health checks, full JSON backup snapshot export/import, and database reset.
   - name: Accounts
@@ -56,6 +58,8 @@ tags:
 
 paths:
   # Auth
+  /auth/onboarding:
+    $ref: "./paths/auth.yaml#/~1auth~1onboarding"
   /auth/register:
     $ref: "./paths/auth.yaml#/~1auth~1register"
   /auth/login:
@@ -64,12 +68,22 @@ paths:
     $ref: "./paths/auth.yaml#/~1auth~1refresh"
   /auth/logout:
     $ref: "./paths/auth.yaml#/~1auth~1logout"
+  /auth/password-reset/request:
+    $ref: "./paths/auth.yaml#/~1auth~1password-reset~1request"
+  /auth/password-reset/confirm:
+    $ref: "./paths/auth.yaml#/~1auth~1password-reset~1confirm"
   /auth/me:
     $ref: "./paths/auth.yaml#/~1auth~1me"
   /auth/api-keys:
     $ref: "./paths/auth.yaml#/~1auth~1api-keys"
   /auth/api-keys/{apiKeyId}:
     $ref: "./paths/auth.yaml#/~1auth~1api-keys~1{apiKeyId}"
+
+  # Books
+  /books:
+    $ref: "./paths/books.yaml#/~1books"
+  /books/{bookId}:
+    $ref: "./paths/books.yaml#/~1books~1{bookId}"
 
   # System
   /health:
@@ -158,6 +172,8 @@ components:
     # Path parameters
     ApiKeyIdPath:
       $ref: "./components/parameters/path.yaml#/ApiKeyIdPath"
+    BookIdPath:
+      $ref: "./components/parameters/path.yaml#/BookIdPath"
     AccountIdPath:
       $ref: "./components/parameters/path.yaml#/AccountIdPath"
     CategoryIdPath:
@@ -271,6 +287,26 @@ components:
       $ref: "./components/schemas/auth.yaml#/CreateApiKeyRequest"
     CreateApiKeyResponse:
       $ref: "./components/schemas/auth.yaml#/CreateApiKeyResponse"
+    OnboardingStatusResponse:
+      $ref: "./components/schemas/auth.yaml#/OnboardingStatusResponse"
+    PasswordResetRequest:
+      $ref: "./components/schemas/auth.yaml#/PasswordResetRequest"
+    PasswordResetRequestResponse:
+      $ref: "./components/schemas/auth.yaml#/PasswordResetRequestResponse"
+    PasswordResetConfirmRequest:
+      $ref: "./components/schemas/auth.yaml#/PasswordResetConfirmRequest"
+
+    # Books
+    BookColor:
+      $ref: "./components/schemas/book.yaml#/BookColor"
+    Book:
+      $ref: "./components/schemas/book.yaml#/Book"
+    BookListResponse:
+      $ref: "./components/schemas/book.yaml#/BookListResponse"
+    CreateBookInput:
+      $ref: "./components/schemas/book.yaml#/CreateBookInput"
+    UpdateBookInput:
+      $ref: "./components/schemas/book.yaml#/UpdateBookInput"
 
     # Accounts
     Account:

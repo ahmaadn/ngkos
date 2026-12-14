@@ -1,70 +1,66 @@
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
-cli_dir := "apps/cli"
-api_dir := "apps/api"
+cli_dir  := "apps/cli"
+api_dir  := "apps/api"
+web_dir  := "apps/web"
 spec_dir := "packages/api-spec"
-web_dir := "apps/web"
 
 default:
     @just --list
 
+# Run API, web, and Swagger together
+dev:
+    npx --yes concurrently@9 --kill-others-on-fail -n api,web,spec -c blue,green,magenta "just api" "just web" "just swagger"
+
+# Install all dependencies and git hooks
 sync:
     uv --directory {{cli_dir}} sync
     npm --prefix {{spec_dir}} install
     npm --prefix {{web_dir}} install
+    uv --directory {{cli_dir}} run pre-commit install
 
+# Run the CLI, e.g. just cli add 15000 makan
 cli *args:
     uv --directory {{cli_dir}} run ngkos {{args}}
 
+# Open the TUI
 tui:
     uv --directory {{cli_dir}} run ngkos tui
 
+# Recreate the demo database
 seed-demo *args:
     uv --directory {{cli_dir}} run python tools/seed_demo.py --reset {{args}}
 
+# Open the TUI on the demo database
 tui-demo: seed-demo
     uv --directory {{cli_dir}} run ngkos --db .tmp/demo.db tui
 
+# Run the Go API
 api:
-    Set-Location {{api_dir}}; go run ./cmd/api
+    go -C {{api_dir}} run ./cmd/api
 
-api-test:
-    Set-Location {{api_dir}}; go test -v ./...
+# Run the web dev server
+web:
+    npm --prefix {{web_dir}} run dev
 
-api-vet:
-    Set-Location {{api_dir}}; go vet ./...
+# Run Swagger UI for the OpenAPI spec
+swagger:
+    npm --prefix {{spec_dir}} run swagger
 
-api-build:
-    Set-Location {{api_dir}}; go build -ldflags '-s -w' -o bin/ngkos-api.exe ./cmd/api
+# Bundle the OpenAPI spec into a single file
+api-bundle:
+    npm --prefix {{spec_dir}} run bundle
 
-api-migrate *args:
-    Set-Location {{api_dir}}; go run ./cmd/migrate {{args}}
+# Run migrations, e.g. just migrate up | down | down-to 3 | status | version | seed | "up -seed"
+migrate *args:
+    go -C {{api_dir}} run ./cmd/migrate {{args}}
 
-api-migrate-up:
-    Set-Location {{api_dir}}; go run ./cmd/migrate up
-
-api-migrate-up-seed:
-    Set-Location {{api_dir}}; go run ./cmd/migrate up -seed
-
-api-migrate-down:
-    Set-Location {{api_dir}}; go run ./cmd/migrate down
-
-api-migrate-down-to version="0":
-    Set-Location {{api_dir}}; go run ./cmd/migrate down-to {{version}}
-
-api-migrate-status:
-    Set-Location {{api_dir}}; go run ./cmd/migrate status
-
-api-migrate-version:
-    Set-Location {{api_dir}}; go run ./cmd/migrate version
-
-api-migrate-seed:
-    Set-Location {{api_dir}}; go run ./cmd/migrate seed
-
+# Run all tests (CLI and API)
 test:
     uv --directory {{cli_dir}} run pytest
-    Set-Location {{api_dir}}; go test ./...
+    go -C {{api_dir}} test ./...
 
+# Run all linters and format checks
 lint:
     uv --directory {{cli_dir}} run ruff check .
     uv --directory {{cli_dir}} run ruff format --check .
@@ -72,40 +68,34 @@ lint:
     npm --prefix {{spec_dir}} run lint
     npm --prefix {{web_dir}} run lint
     npm --prefix {{web_dir}} run format:check
-    Set-Location {{api_dir}}; go vet ./...
-    Set-Location {{api_dir}}; $unformatted = gofmt -l .; if ($unformatted) { $unformatted; exit 1 }
+    go -C {{api_dir}} vet ./...
+    $unformatted = gofmt -l {{api_dir}}; if ($unformatted) { $unformatted; exit 1 }
 
+# Format all code
 fmt:
     uv --directory {{cli_dir}} run ruff format .
     uv --directory {{cli_dir}} run ruff check --fix .
     npm --prefix {{web_dir}} run format
     npm --prefix {{web_dir}} run lint:fix
-    Set-Location {{api_dir}}; gofmt -s -w .
+    gofmt -s -w {{api_dir}}
 
-hooks-install:
-    uv --directory {{cli_dir}} run pre-commit install
-
+# Run pre-commit on all files
 hooks:
     uv --directory {{cli_dir}} run pre-commit run --all-files
 
+# Build the CLI executable (Nuitka), e.g. just build-cli --onefile
 build-cli *args:
     uv --directory {{cli_dir}} run python tools/build.py {{args}}
 
-swagger:
-    npm --prefix {{spec_dir}} run swagger
+# Build the API binary
+build-api:
+    go -C {{api_dir}} build -ldflags '-s -w' -o bin/ngkos-api.exe ./cmd/api
 
-api-bundle:
-    npm --prefix {{spec_dir}} run bundle
-
-web:
-    npm --prefix {{web_dir}} run dev
-
-web-preview:
-    npm --prefix {{web_dir}} run preview
-
+# Build the web app
 build-web:
     npm --prefix {{web_dir}} run build
 
+# Remove build artifacts and caches
 clean:
-    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue {{cli_dir}}/dist, {{cli_dir}}/build, {{cli_dir}}/*.build, {{cli_dir}}/*.dist, {{web_dir}}/dist
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue {{cli_dir}}/dist, {{cli_dir}}/build, {{cli_dir}}/*.build, {{cli_dir}}/*.dist, {{web_dir}}/dist, {{api_dir}}/bin
     Get-ChildItem {{cli_dir}} -Recurse -Directory -Include __pycache__, .pytest_cache, .ruff_cache | Remove-Item -Recurse -Force

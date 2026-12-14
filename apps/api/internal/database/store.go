@@ -9,6 +9,7 @@ import (
 
 	"github.com/pressly/goose/v3"
 	turso "turso.tech/database/tursogo"
+	tursoserverless "turso.tech/database/tursogo-serverless"
 
 	"ngkos/api/migrations"
 )
@@ -30,10 +31,17 @@ func (s *Store) SQL() *sql.DB {
 
 // Migrate applies embedded Goose SQL migrations to db.
 func Migrate(ctx context.Context, db DB) error {
-	if _, err := migrations.Up(ctx, db.SQL(), goose.WithLogger(goose.NopLogger())); err != nil {
-		return fmt.Errorf("run goose migrations: %w", err)
+	_, err := MigrateCount(ctx, db)
+	return err
+}
+
+// MigrateCount applies embedded Goose SQL migrations to db and returns the number applied.
+func MigrateCount(ctx context.Context, db DB) (int, error) {
+	results, err := migrations.Up(ctx, db.SQL(), goose.WithLogger(goose.NopLogger()))
+	if err != nil {
+		return 0, fmt.Errorf("run goose migrations: %w", err)
 	}
-	return nil
+	return len(results), nil
 }
 
 // InsertID executes an INSERT statement and returns the newly generated row ID.
@@ -71,7 +79,9 @@ func MapDBError(err error) error {
 	}
 
 	msg := strings.ToLower(err.Error())
-	if errors.Is(err, turso.ErrTursoConstraint) || strings.Contains(msg, "constraint") {
+	var slErr *tursoserverless.Error
+	isServerlessConstraint := errors.As(err, &slErr) && strings.HasPrefix(strings.ToUpper(slErr.Code), "SQLITE_CONSTRAINT")
+	if errors.Is(err, turso.ErrTursoConstraint) || isServerlessConstraint || strings.Contains(msg, "constraint") {
 		if strings.Contains(msg, "foreign key") {
 			return fmt.Errorf("%w: %v", ErrForeignKey, err)
 		}

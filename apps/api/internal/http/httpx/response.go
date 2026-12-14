@@ -60,9 +60,9 @@ func Ok(w http.ResponseWriter, data interface{}) {
 	JSON(w, http.StatusOK, data)
 }
 
-// Created writes data as JSON for a resource creation response.
+// Created writes data as JSON with an HTTP 201 Created status.
 func Created(w http.ResponseWriter, data interface{}) {
-	JSON(w, http.StatusOK, data)
+	JSON(w, http.StatusCreated, data)
 }
 
 // NoContent writes an HTTP 204 No Content status without a response body.
