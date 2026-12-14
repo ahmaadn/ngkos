@@ -20,7 +20,9 @@ func clearConfigEnv(t *testing.T) {
 		"API_KEY_PREFIX", "API_KEY_HASH_SECRET", "API_KEY_DEFAULT_EXPIRES_DAYS",
 		"SESSION_COOKIE_NAME", "SESSION_TTL", "SESSION_COOKIE_SECURE", "SESSION_COOKIE_SAMESITE", "SESSION_COOKIE_DOMAIN",
 		"LOGIN_MAX_ATTEMPTS", "LOGIN_ATTEMPT_WINDOW", "PASSWORD_RESET_TTL",
-		"AUTH_REGISTER_RATE_LIMIT", "AUTH_REGISTER_RATE_WINDOW", "AUTH_LOGIN_RATE_LIMIT", "AUTH_LOGIN_RATE_WINDOW",
+		"AUTH_FIRST_USER_ONLY", "AUTH_REGISTER_RATE_LIMIT", "AUTH_REGISTER_RATE_WINDOW", "AUTH_LOGIN_RATE_LIMIT", "AUTH_LOGIN_RATE_WINDOW",
+		"RESEND_API_KEY", "EMAIL_FROM", "EMAIL_REPLY_TO", "APP_BASE_URL",
+		"EMAIL_TEMPLATE_PASSWORD_RESET", "EMAIL_TEMPLATE_WELCOME", "EMAIL_TEMPLATE_PASSWORD_CHANGED",
 	}
 	for _, k := range keys {
 		t.Setenv(k, "")
@@ -78,6 +80,12 @@ func TestLoadFromDefaults(t *testing.T) {
 	}
 	if cfg.Auth.RateLimit.RegisterMax != 5 || cfg.Auth.RateLimit.RegisterWindow != time.Minute || cfg.Auth.RateLimit.LoginMax != 10 || cfg.Auth.RateLimit.LoginWindow != time.Minute {
 		t.Fatalf("unexpected RateLimit defaults: %+v", cfg.Auth.RateLimit)
+	}
+	if cfg.Email.From != "Ngkos <noreply@mail.ahmaadn.my.id>" || cfg.Email.AppBaseURL != "http://localhost:5173" {
+		t.Fatalf("unexpected Email defaults: %+v", cfg.Email)
+	}
+	if cfg.Email.TemplatePasswordReset != "password-reset" || cfg.Email.TemplateWelcome != "welcome" || cfg.Email.TemplatePasswordChanged != "password-changed" {
+		t.Fatalf("unexpected Email template defaults: %+v", cfg.Email)
 	}
 }
 

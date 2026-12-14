@@ -18,6 +18,7 @@ import (
 	"ngkos/api/internal/http/httpx"
 	"ngkos/api/internal/http/middleware"
 	"ngkos/api/internal/modules/auth"
+	"ngkos/api/internal/modules/books"
 	"ngkos/api/internal/modules/categories"
 	"ngkos/api/internal/modules/health"
 )
@@ -553,5 +554,87 @@ func TestRecoverMiddleware(t *testing.T) {
 	}
 	if env.Error.Code != "INTERNAL_ERROR" {
 		t.Fatalf("error.code = %q, want INTERNAL_ERROR", env.Error.Code)
+	}
+}
+
+func TestPasswordResetRequestEndpoint(t *testing.T) {
+	c := newTestContainer(t)
+	registerAndGetCookie(t, c, "Sari", "sari@example.com", "password-aman-123")
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password-reset/request", bytes.NewBufferString(`{"email":"sari@example.com"}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c.Handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /auth/password-reset/request status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+
+	reqBad := httptest.NewRequest(http.MethodPost, "/api/v1/auth/password-reset/request", bytes.NewBufferString(`{"email":"not-an-email"}`))
+	reqBad.Header.Set("Content-Type", "application/json")
+	recBad := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recBad, reqBad)
+
+	if recBad.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid email status = %d, want 422 (body: %s)", recBad.Code, recBad.Body.String())
+	}
+}
+
+func TestOnboardingAndBooksEndpoints(t *testing.T) {
+	c := newTestContainer(t)
+
+	// 1. Initial onboarding check: needs_onboarding=true
+	reqOnboard1 := httptest.NewRequest(http.MethodGet, "/api/v1/auth/onboarding", nil)
+	recOnboard1 := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recOnboard1, reqOnboard1)
+	if recOnboard1.Code != http.StatusOK {
+		t.Fatalf("GET /auth/onboarding status = %d, want 200", recOnboard1.Code)
+	}
+	var st1 auth.OnboardingStatusResponse
+	if err := json.Unmarshal(recOnboard1.Body.Bytes(), &st1); err != nil {
+		t.Fatalf("unmarshal onboarding: %v", err)
+	}
+	if !st1.NeedsOnboarding || st1.HasUsers {
+		t.Fatalf("initial onboarding = %+v, want NeedsOnboarding=true", st1)
+	}
+
+	// 2. Register first user -> seeds default book; onboarding becomes false
+	cookie, authRes := registerAndGetCookie(t, c, "Ahmad", "ahmad@example.com", "password-aman-123")
+
+	reqOnboard2 := httptest.NewRequest(http.MethodGet, "/api/v1/auth/onboarding", nil)
+	recOnboard2 := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recOnboard2, reqOnboard2)
+	var st2 auth.OnboardingStatusResponse
+	if err := json.Unmarshal(recOnboard2.Body.Bytes(), &st2); err != nil {
+		t.Fatalf("unmarshal onboarding after register: %v", err)
+	}
+	if st2.NeedsOnboarding || !st2.HasUsers {
+		t.Fatalf("after register onboarding = %+v, want NeedsOnboarding=false", st2)
+	}
+
+	// 3. List books using Bearer JWT -> returns seeded Buku Utama
+	reqBooks := httptest.NewRequest(http.MethodGet, "/api/v1/books", nil)
+	reqBooks.Header.Set("Authorization", "Bearer "+authRes.AccessToken)
+	recBooks := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recBooks, reqBooks)
+	if recBooks.Code != http.StatusOK {
+		t.Fatalf("GET /books status = %d, want 200 (body: %s)", recBooks.Code, recBooks.Body.String())
+	}
+	var listRes books.ListResponse
+	if err := json.Unmarshal(recBooks.Body.Bytes(), &listRes); err != nil {
+		t.Fatalf("unmarshal books: %v", err)
+	}
+	if len(listRes.Items) != 1 || listRes.Items[0].Name != "Buku Utama" {
+		t.Fatalf("unexpected initial books: %+v", listRes.Items)
+	}
+
+	// 4. Create second book using session cookie
+	reqCreate := httptest.NewRequest(http.MethodPost, "/api/v1/books", bytes.NewBufferString(`{"name":"Kos Jakarta","color":"amber"}`))
+	reqCreate.Header.Set("Content-Type", "application/json")
+	reqCreate.AddCookie(cookie)
+	recCreate := httptest.NewRecorder()
+	c.Handler.ServeHTTP(recCreate, reqCreate)
+	if recCreate.Code != http.StatusCreated {
+		t.Fatalf("POST /books status = %d, want 201 (body: %s)", recCreate.Code, recCreate.Body.String())
 	}
 }

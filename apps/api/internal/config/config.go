@@ -23,6 +23,18 @@ type Config struct {
 	LogLevel          slog.Level
 	Database          DatabaseConfig
 	Auth              AuthConfig
+	Email             EmailConfig
+}
+
+// EmailConfig configures outbound transactional email delivery via Resend.
+type EmailConfig struct {
+	ResendAPIKey            string
+	From                    string
+	ReplyTo                 string
+	AppBaseURL              string
+	TemplatePasswordReset   string
+	TemplateWelcome         string
+	TemplatePasswordChanged string
 }
 
 // Supported database connection modes.
@@ -52,10 +64,11 @@ type DatabaseConfig struct {
 
 // AuthConfig configures JWT, API key, web session cookie, and auth rate-limit settings.
 type AuthConfig struct {
-	JWT       JWTConfig
-	APIKey    APIKeyConfig
-	Session   SessionConfig
-	RateLimit RateLimitConfig
+	FirstUserOnly bool
+	JWT           JWTConfig
+	APIKey        APIKeyConfig
+	Session       SessionConfig
+	RateLimit     RateLimitConfig
 }
 
 // RateLimitConfig configures HTTP per-IP rate limiting for public auth endpoints.
@@ -154,6 +167,7 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 			AutoMigrate:     p.bool("DB_AUTO_MIGRATE", true),
 		},
 		Auth: AuthConfig{
+			FirstUserOnly: p.bool("AUTH_FIRST_USER_ONLY", false),
 			JWT: JWTConfig{
 				SecretKey:        p.secret("JWT_SECRET_KEY", isProd),
 				Algorithm:        p.oneOf("JWT_ALGORITHM", "HS256", true, "HS256", "HS384", "HS512"),
@@ -184,6 +198,15 @@ func LoadFrom(dotenvPath string) (*Config, error) {
 				LoginMax:       p.intMin("AUTH_LOGIN_RATE_LIMIT", 10, 1),
 				LoginWindow:    p.duration("AUTH_LOGIN_RATE_WINDOW", time.Minute),
 			},
+		},
+		Email: EmailConfig{
+			ResendAPIKey:            p.str("RESEND_API_KEY", ""),
+			From:                    p.nonBlank("EMAIL_FROM", "Ngkos <noreply@mail.ahmaadn.my.id>"),
+			ReplyTo:                 p.str("EMAIL_REPLY_TO", ""),
+			AppBaseURL:              strings.TrimRight(p.str("APP_BASE_URL", "http://localhost:5173"), "/"),
+			TemplatePasswordReset:   p.nonBlank("EMAIL_TEMPLATE_PASSWORD_RESET", "password-reset"),
+			TemplateWelcome:         p.nonBlank("EMAIL_TEMPLATE_WELCOME", "welcome"),
+			TemplatePasswordChanged: p.nonBlank("EMAIL_TEMPLATE_PASSWORD_CHANGED", "password-changed"),
 		},
 	}
 	if p.err != nil {

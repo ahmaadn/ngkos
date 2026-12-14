@@ -1,3 +1,4 @@
+import { apiClient } from "@/lib/api/client";
 import { BOOKS_STORAGE_KEY, STORAGE_KEY } from "@/lib/constants";
 import { getNowTimestamp } from "@/lib/format";
 import { switchBookStorage } from "@/lib/storage/repository-provider";
@@ -7,6 +8,49 @@ import type {
   CreateBookInput,
   UpdateBookInput,
 } from "@/lib/types";
+
+interface BackendBook {
+  id: number | string;
+  user_id: number | string;
+  name: string;
+  slug: string;
+  color: string;
+  description: string;
+  is_archived: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface BackendBookListResponse {
+  items: BackendBook[];
+}
+
+const VALID_COLORS = new Set<BookColor>([
+  "blue",
+  "emerald",
+  "violet",
+  "amber",
+  "rose",
+]);
+
+function normalizeColor(raw: string | undefined): BookColor {
+  if (raw && VALID_COLORS.has(raw as BookColor)) {
+    return raw as BookColor;
+  }
+  return "blue";
+}
+
+function mapBackendBook(b: BackendBook): Book {
+  const id = String(b.id);
+  return {
+    id,
+    name: b.name,
+    slug: b.slug || slugifyBookName(b.name),
+    color: normalizeColor(b.color),
+    storageKey: `${STORAGE_KEY}.${id}`,
+    created_at: b.created_at,
+  };
+}
 
 function slugifyBookName(name: string): string {
   const slug = name
@@ -64,10 +108,15 @@ function writeBooksToStorage(books: Book[]): void {
 
 export const bookService = {
   /**
-   * Lists all available cashbooks and ensures at least the default book exists.
+   * Lists all available cashbooks for the authenticated user.
    */
   async listBooks(): Promise<Book[]> {
-    return readBooksFromStorage();
+    const res = await apiClient.get<BackendBookListResponse>("/books");
+    const mapped = res.items.map(mapBackendBook);
+    if (mapped.length > 0) {
+      writeBooksToStorage(mapped);
+    }
+    return mapped;
   },
 
   /**
@@ -85,7 +134,7 @@ export const bookService = {
    * Switches the active repository storage to the target book.
    */
   async switchBook(bookId: string): Promise<Book> {
-    const books = readBooksFromStorage();
+    const books = await this.listBooks();
     const target = books.find((b) => b.id === bookId);
     if (!target) {
       throw new Error("Buku tidak ditemukan.");
@@ -102,50 +151,38 @@ export const bookService = {
     if (!name) {
       throw new Error("Nama buku wajib diisi.");
     }
-    const books = readBooksFromStorage();
-    const id = `book-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const color: BookColor = input.color ?? "blue";
-    const newBook: Book = {
-      id,
+
+    const created = await apiClient.post<BackendBook>("/books", {
       name,
-      slug: input.slug?.trim() || slugifyBookName(name),
-      color,
-      storageKey: `${STORAGE_KEY}.${id}`,
-      created_at: getNowTimestamp(),
-    };
-    writeBooksToStorage([...books, newBook]);
-    switchBookStorage(newBook.storageKey);
-    return newBook;
+      slug: input.slug?.trim() || undefined,
+      color: input.color ?? "blue",
+      description: "",
+    });
+    const mapped = mapBackendBook(created);
+    const current = readBooksFromStorage();
+    writeBooksToStorage([
+      ...current.filter((b) => b.id !== mapped.id),
+      mapped,
+    ]);
+    switchBookStorage(mapped.storageKey);
+    return mapped;
   },
 
   /**
    * Updates metadata of an existing cashbook.
    */
   async updateBook(bookId: string, input: UpdateBookInput): Promise<Book> {
-    const books = readBooksFromStorage();
-    let updated: Book | null = null;
-    const nextBooks = books.map((book) => {
-      if (book.id !== bookId) return book;
-      const nextName =
-        input.name !== undefined ? input.name.trim() || book.name : book.name;
-      const nextSlug =
-        input.slug !== undefined
-          ? input.slug.trim() || slugifyBookName(nextName)
-          : book.slug;
-      updated = {
-        ...book,
-        name: nextName,
-        slug: nextSlug,
-        color: input.color ?? book.color,
-      };
-      return updated;
+    const updated = await apiClient.patch<BackendBook>(`/books/${bookId}`, {
+      name: input.name !== undefined ? input.name.trim() : undefined,
+      slug: input.slug !== undefined ? input.slug.trim() : undefined,
+      color: input.color,
     });
-
-    if (!updated) {
-      throw new Error("Buku tidak ditemukan.");
-    }
-    writeBooksToStorage(nextBooks);
-    return updated;
+    const mapped = mapBackendBook(updated);
+    const current = readBooksFromStorage();
+    writeBooksToStorage(
+      current.map((b) => (b.id === mapped.id ? mapped : b))
+    );
+    return mapped;
   },
 
   /**
@@ -156,24 +193,13 @@ export const bookService = {
     bookId: string,
     activeBookId: string
   ): Promise<{ nextActiveBook: Book | null }> {
-    const books = readBooksFromStorage();
-    if (books.length <= 1) {
-      throw new Error("Minimal harus ada satu buku.");
-    }
-    const target = books.find((b) => b.id === bookId);
-    if (!target) {
-      throw new Error("Buku tidak ditemukan.");
-    }
-
+    await apiClient.delete<void>(`/books/${bookId}`);
     try {
-      window.localStorage.removeItem(target.storageKey);
+      window.localStorage.removeItem(`${STORAGE_KEY}.${bookId}`);
     } catch {
-      // Ignore storage access errors
+      // Ignore storage errors
     }
-
-    const remaining = books.filter((b) => b.id !== bookId);
-    writeBooksToStorage(remaining);
-
+    const remaining = await this.listBooks();
     if (activeBookId === bookId && remaining[0]) {
       switchBookStorage(remaining[0].storageKey);
       return { nextActiveBook: remaining[0] };

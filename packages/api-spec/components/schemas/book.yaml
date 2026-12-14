@@ -1,0 +1,82 @@
+BookColor:
+  type: string
+  enum: [blue, emerald, amber, rose, violet, slate]
+  default: blue
+
+Book:
+  type: object
+  required: [id, user_id, name, slug, color, description, is_archived, created_at, updated_at]
+  properties:
+    id:
+      type: integer
+      format: int64
+      example: 1
+    user_id:
+      type: integer
+      format: int64
+      example: 2
+    name:
+      type: string
+      example: Buku Utama
+    slug:
+      type: string
+      example: ngkos
+    color:
+      $ref: "#/BookColor"
+    description:
+      type: string
+      example: Buku kas default
+    is_archived:
+      type: boolean
+      example: false
+    created_at:
+      type: string
+      format: date-time
+    updated_at:
+      type: string
+      format: date-time
+
+BookListResponse:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: "#/Book"
+
+CreateBookInput:
+  type: object
+  required: [name]
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 80
+      example: Kos Bandung
+    slug:
+      type: string
+      maxLength: 80
+      example: kos-bandung
+    color:
+      $ref: "#/BookColor"
+    description:
+      type: string
+      maxLength: 255
+      example: Buku kas pengeluaran kos
+
+UpdateBookInput:
+  type: object
+  properties:
+    name:
+      type: string
+      minLength: 1
+      maxLength: 80
+    slug:
+      type: string
+      maxLength: 80
+    color:
+      $ref: "#/BookColor"
+    description:
+      type: string
+      maxLength: 255

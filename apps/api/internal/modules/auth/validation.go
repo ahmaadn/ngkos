@@ -67,6 +67,18 @@ func (v *Validator) ValidateCreateToken(req CreateTokenRequest) (CreateTokenRequ
 	return req, nil
 }
 
+// ValidatePasswordResetRequest validates and normalizes PasswordResetRequest.
+func (v *Validator) ValidatePasswordResetRequest(req PasswordResetRequest) (PasswordResetRequest, error) {
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	if err := v.validate.Struct(req); err != nil {
+		return PasswordResetRequest{}, &httpx.ValidationFailure{
+			Message: "Input reset password tidak valid.",
+			Details: httpx.FormatValidationErrors(err),
+		}
+	}
+	return req, nil
+}
+
 // ValidatePasswordResetConfirm validates PasswordResetConfirmRequest.
 func (v *Validator) ValidatePasswordResetConfirm(req PasswordResetConfirmRequest) (PasswordResetConfirmRequest, error) {
 	req.Token = strings.TrimSpace(req.Token)

@@ -11,6 +11,7 @@ import {
   Calendar,
   ChevronLeft,
   ChevronRight,
+  LogOut,
   Menu,
   Moon,
   Plus,
@@ -73,7 +74,7 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
             <SidebarNavList />
           </ScrollShadow>
 
-          <div className="p-4">
+          <div className="flex flex-col gap-2 p-4">
             <Button
               variant={isNewTxPage ? "secondary" : "primary"}
               fullWidth
@@ -83,6 +84,16 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
             >
               <Plus className="size-4" />
               <span>Catat Transaksi</span>
+            </Button>
+            <Button
+              variant="ghost"
+              fullWidth
+              size="sm"
+              className="text-muted hover:text-danger"
+              onPress={() => navigate("/logout")}
+            >
+              <LogOut className="size-4" />
+              <span>Keluar</span>
             </Button>
           </div>
         </div>
@@ -103,7 +114,7 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
             <Drawer.Body className="py-2">
               <SidebarNavList onNavigate={() => setMobileMenuOpen(false)} />
             </Drawer.Body>
-            <Drawer.Footer>
+            <Drawer.Footer className="flex flex-col gap-2">
               <Button
                 variant={isNewTxPage ? "secondary" : "primary"}
                 fullWidth
@@ -116,6 +127,19 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
               >
                 <Plus className="size-4" />
                 <span>Catat Transaksi</span>
+              </Button>
+              <Button
+                variant="ghost"
+                fullWidth
+                size="sm"
+                className="text-muted hover:text-danger"
+                onPress={() => {
+                  setMobileMenuOpen(false);
+                  navigate("/logout");
+                }}
+              >
+                <LogOut className="size-4" />
+                <span>Keluar</span>
               </Button>
             </Drawer.Footer>
           </Drawer.Dialog>

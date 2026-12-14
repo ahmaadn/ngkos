@@ -11,8 +11,22 @@ import (
 
 	"ngkos/api/internal/config"
 	"ngkos/api/internal/database"
+	"ngkos/api/internal/mailer"
 	"ngkos/api/internal/securities"
 )
+
+type spyMailer struct {
+	messages []mailer.Message
+	err      error
+}
+
+func (m *spyMailer) Send(_ context.Context, msg mailer.Message) (string, error) {
+	m.messages = append(m.messages, msg)
+	if m.err != nil {
+		return "", m.err
+	}
+	return "email_test_1", nil
+}
 
 func openTestAuthService(t *testing.T) (*Service, *SQLRepository, func(time.Time)) {
 	t.Helper()
@@ -227,5 +241,104 @@ func TestAuthServiceRateLimitAndPasswordReset(t *testing.T) {
 	ok, err := securities.VerifyPassword("password-baru-456", u.PasswordHash)
 	if err != nil || !ok {
 		t.Fatalf("expected updated password to verify, got (%v, %v)", ok, err)
+	}
+}
+
+func TestRequestPasswordResetSendsEmailViaMailer(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := openTestAuthService(t)
+	spy := &spyMailer{}
+	svc.WithMailer(spy, config.EmailConfig{AppBaseURL: "https://app.ngkos.id"})
+
+	if _, err := svc.Register(ctx, RegisterRequest{
+		Name:     "Sari",
+		Email:    "sari@example.com",
+		Password: "password-aman-123",
+	}, ClientMetadata{}); err != nil {
+		t.Fatalf("Register() error: %v", err)
+	}
+	if len(spy.messages) != 1 || spy.messages[0].Template == nil || spy.messages[0].Template.ID != "welcome" {
+		t.Fatalf("expected welcome template email after Register, got %+v", spy.messages)
+	}
+	spy.messages = nil
+
+	// Unknown email must not send an email or return an error
+	if tok, err := svc.RequestPasswordReset(ctx, "unknown@example.com"); err != nil || tok != "" {
+		t.Fatalf("unknown email RequestPasswordReset() = (%q, %v), want (\"\", nil)", tok, err)
+	}
+	if len(spy.messages) != 0 {
+		t.Fatalf("expected 0 emails for unknown user, got %d", len(spy.messages))
+	}
+
+	tok, err := svc.RequestPasswordReset(ctx, "Sari@Example.com")
+	if err != nil || tok == "" {
+		t.Fatalf("RequestPasswordReset() = (%q, %v)", tok, err)
+	}
+	if len(spy.messages) != 1 {
+		t.Fatalf("expected 1 email, got %d", len(spy.messages))
+	}
+	msg := spy.messages[0]
+	if len(msg.To) != 1 || msg.To[0] != "sari@example.com" {
+		t.Fatalf("email To = %#v, want [sari@example.com]", msg.To)
+	}
+	if msg.Template == nil || msg.Template.ID != "password-reset" {
+		t.Fatalf("Template = %+v, want password-reset", msg.Template)
+	}
+	if msg.Template.Variables["TOKEN"] != tok || msg.Template.Variables["NAME"] != "Sari" {
+		t.Fatalf("unexpected template variables: %#v", msg.Template.Variables)
+	}
+	resetURL, _ := msg.Template.Variables["RESET_URL"].(string)
+	if !strings.HasPrefix(resetURL, "https://app.ngkos.id/reset-password?token=") {
+		t.Fatalf("RESET_URL = %q", resetURL)
+	}
+
+	if err := svc.ConfirmPasswordReset(ctx, PasswordResetConfirmRequest{
+		Token:       tok,
+		NewPassword: "password-baru-456",
+	}); err != nil {
+		t.Fatalf("ConfirmPasswordReset() error: %v", err)
+	}
+	if len(spy.messages) != 2 || spy.messages[1].Template == nil || spy.messages[1].Template.ID != "password-changed" {
+		t.Fatalf("expected password-changed template email after ConfirmPasswordReset, got %+v", spy.messages)
+	}
+}
+
+func TestOnboardingStatusAndFirstUserOnly(t *testing.T) {
+	ctx := context.Background()
+	svc, _, _ := openTestAuthService(t)
+	svc.cfg.FirstUserOnly = true
+
+	// Seeded placeholder user (id=1, default@ngkos.local) must NOT count as a real account
+	status, err := svc.OnboardingStatus(ctx)
+	if err != nil {
+		t.Fatalf("OnboardingStatus() error: %v", err)
+	}
+	if !status.NeedsOnboarding || status.HasUsers {
+		t.Fatalf("initial OnboardingStatus() = %+v, want NeedsOnboarding=true HasUsers=false", status)
+	}
+
+	if _, err := svc.Register(ctx, RegisterRequest{
+		Name:     "Pemilik Pertama",
+		Email:    "owner@example.com",
+		Password: "password-aman-123",
+	}, ClientMetadata{}); err != nil {
+		t.Fatalf("first Register() error: %v", err)
+	}
+
+	statusAfter, err := svc.OnboardingStatus(ctx)
+	if err != nil {
+		t.Fatalf("OnboardingStatus() after register error: %v", err)
+	}
+	if statusAfter.NeedsOnboarding || !statusAfter.HasUsers {
+		t.Fatalf("after register OnboardingStatus() = %+v, want NeedsOnboarding=false HasUsers=true", statusAfter)
+	}
+
+	// Subsequent registration blocked when FirstUserOnly is enabled
+	if _, err := svc.Register(ctx, RegisterRequest{
+		Name:     "User Kedua",
+		Email:    "second@example.com",
+		Password: "password-aman-123",
+	}, ClientMetadata{}); !errors.Is(err, ErrRegistrationClosed) {
+		t.Fatalf("second Register() error = %v, want ErrRegistrationClosed", err)
 	}
 }

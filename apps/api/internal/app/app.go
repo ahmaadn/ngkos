@@ -12,7 +12,9 @@ import (
 	"ngkos/api/internal/database"
 	"ngkos/api/internal/http/middleware"
 	"ngkos/api/internal/http/router"
+	"ngkos/api/internal/mailer"
 	"ngkos/api/internal/modules/auth"
+	"ngkos/api/internal/modules/books"
 	"ngkos/api/internal/modules/categories"
 	"ngkos/api/internal/modules/health"
 	"ngkos/api/internal/securities"
@@ -24,7 +26,9 @@ type Container struct {
 	Logger     *slog.Logger
 	DB         database.DB
 	Syncer     *database.AutoSyncer
+	Mailer     mailer.Sender
 	Auth       *auth.Service
+	Books      *books.Service
 	Categories categories.Repository
 	Handler    http.Handler
 }
@@ -82,10 +86,11 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 		return nil, fmt.Errorf("init jwt manager: %w", err)
 	}
 	apiKeyMgr := securities.NewAPIKeyManager(cfg.Auth.APIKey)
+	emailSender := mailer.New(cfg.Email, logger)
 
 	// Modules
 	authRepo := auth.NewRepository(db)
-	authSvc := auth.NewService(authRepo, jwtMgr, apiKeyMgr, cfg.Auth)
+	authSvc := auth.NewService(authRepo, jwtMgr, apiKeyMgr, cfg.Auth).WithMailer(emailSender, cfg.Email)
 	authMW := middleware.RequireAuth(authSvc)
 	registerRateLimit := middleware.RateLimit(middleware.RateLimitConfig{
 		MaxRequests: cfg.Auth.RateLimit.RegisterMax,
@@ -103,6 +108,10 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 		LoginRateLimit:    loginRateLimit,
 	})
 
+	bookRepo := books.NewRepository(db)
+	bookSvc := books.NewService(bookRepo)
+	bookHandler := books.NewHandler(bookSvc, logger, authMW)
+
 	categoryRepo := categories.NewRepository(db)
 	categorySvc := categories.NewService(categoryRepo)
 	categoryHandler := categories.NewHandler(categorySvc, logger, authMW)
@@ -119,6 +128,7 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 		Modules: []router.RouteRegistrar{
 			healthHandler,
 			authHandler,
+			bookHandler,
 			categoryHandler,
 		},
 		Logger:         logger,
@@ -133,7 +143,9 @@ func New(ctx context.Context, cfg *config.Config, logger *slog.Logger) (*Contain
 		Logger:     logger,
 		DB:         db,
 		Syncer:     syncer,
+		Mailer:     emailSender,
 		Auth:       authSvc,
+		Books:      bookSvc,
 		Categories: categoryRepo,
 		Handler:    httpHandler,
 	}, nil

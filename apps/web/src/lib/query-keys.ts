@@ -7,6 +7,7 @@ import type {
 export const queryKeys = {
   auth: {
     session: ["auth", "session"] as const,
+    onboarding: ["auth", "onboarding"] as const,
   },
   books: {
     all: ["books"] as const,

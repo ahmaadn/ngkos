@@ -22,24 +22,24 @@ func TestMigrationsUpDownAndSeed(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Up() error: %v", err)
 			}
-			if len(results) != 4 {
-				t.Fatalf("applied %d migrations, want 4", len(results))
+			if len(results) != 5 {
+				t.Fatalf("applied %d migrations, want 5", len(results))
 			}
 
 			ver, err := Version(ctx, db, goose.WithLogger(goose.NopLogger()))
 			if err != nil {
 				t.Fatalf("Version() error: %v", err)
 			}
-			if ver != 4 {
-				t.Fatalf("db version = %d, want 4", ver)
+			if ver != 5 {
+				t.Fatalf("db version = %d, want 5", ver)
 			}
 
 			statuses, err := Status(ctx, db, goose.WithLogger(goose.NopLogger()))
 			if err != nil {
 				t.Fatalf("Status() error: %v", err)
 			}
-			if len(statuses) != 4 {
-				t.Fatalf("status len = %d, want 4", len(statuses))
+			if len(statuses) != 5 {
+				t.Fatalf("status len = %d, want 5", len(statuses))
 			}
 
 	// Verify default user, default book, and default plan group from v2/v3
@@ -139,8 +139,8 @@ func TestMigrationsUpDownAndSeed(t *testing.T) {
 			if _, err := Down(ctx, db, goose.WithLogger(goose.NopLogger())); err != nil {
 				t.Fatalf("Down() error: %v", err)
 			}
-			if ver, err := Version(ctx, db, goose.WithLogger(goose.NopLogger())); err != nil || ver != 3 {
-				t.Fatalf("Version() after Down = (%d, %v), want 3", ver, err)
+			if ver, err := Version(ctx, db, goose.WithLogger(goose.NopLogger())); err != nil || ver != 4 {
+				t.Fatalf("Version() after Down = (%d, %v), want 4", ver, err)
 			}
 			if _, err := DownTo(ctx, db, 0, goose.WithLogger(goose.NopLogger())); err != nil {
 				t.Fatalf("DownTo(0) error: %v", err)

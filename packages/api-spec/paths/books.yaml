@@ -1,0 +1,100 @@
+/books:
+  get:
+    tags: [Books]
+    operationId: listBooks
+    summary: List active cashbooks for the authenticated user
+    responses:
+      "200":
+        description: Cashbook list.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/book.yaml#/BookListResponse"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  post:
+    tags: [Books]
+    operationId: createBook
+    summary: Create a new cashbook for the authenticated user
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/book.yaml#/CreateBookInput"
+    responses:
+      "201":
+        description: Cashbook created.
+        headers:
+          Location:
+            description: URI of the newly created cashbook.
+            schema:
+              type: string
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/book.yaml#/Book"
+      "400":
+        $ref: "../components/responses/errors.yaml#/BadRequestError"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/books/{bookId}:
+  parameters:
+    - $ref: "../components/parameters/path.yaml#/BookIdPath"
+
+  patch:
+    tags: [Books]
+    operationId: updateBook
+    summary: Update a cashbook owned by the authenticated user
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/book.yaml#/UpdateBookInput"
+    responses:
+      "200":
+        description: Cashbook updated.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/book.yaml#/Book"
+      "400":
+        $ref: "../components/responses/errors.yaml#/BadRequestError"
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+  delete:
+    tags: [Books]
+    operationId: deleteBook
+    summary: Delete a cashbook owned by the authenticated user
+    description: Removes the specified cashbook unless it is the user's only remaining active book.
+    responses:
+      "204":
+        description: Cashbook deleted.
+      "401":
+        $ref: "../components/responses/errors.yaml#/UnauthorizedError"
+      "404":
+        $ref: "../components/responses/errors.yaml#/NotFoundError"
+      "409":
+        $ref: "../components/responses/errors.yaml#/ConflictError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"

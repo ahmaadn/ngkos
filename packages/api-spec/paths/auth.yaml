@@ -1,3 +1,22 @@
+/auth/onboarding:
+  get:
+    tags: [Auth]
+    operationId: getOnboardingStatus
+    summary: Check whether first-account onboarding is required
+    description: |
+      Returns whether the database has zero registered real user accounts (`needs_onboarding: true`)
+      or already has at least one registered user (`has_users: true`).
+    security: []
+    responses:
+      "200":
+        description: Onboarding status retrieved.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/auth.yaml#/OnboardingStatusResponse"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
 /auth/register:
   post:
     tags: [Auth]
@@ -20,6 +39,8 @@
           application/json:
             schema:
               $ref: "../components/schemas/auth.yaml#/AuthTokenResponse"
+      "403":
+        $ref: "../components/responses/errors.yaml#/ForbiddenError"
       "409":
         $ref: "../components/responses/errors.yaml#/ConflictError"
       "422":
@@ -95,19 +116,70 @@
   post:
     tags: [Auth]
     operationId: logoutUser
-    summary: Revoke a refresh token (JWT logout)
-    description: Revokes the provided `refresh_token` for the current **apps/web** session.
-    security:
-      - BearerAuth: []
+    summary: Clear web session and log out
+    description: Invalidates the active `ngkos_session` cookie (and clears client session state).
+    security: []
     requestBody:
-      required: true
+      required: false
       content:
         application/json:
           schema:
             $ref: "../components/schemas/auth.yaml#/LogoutRequest"
     responses:
       "204":
-        description: Refresh token revoked.
+        description: Session cleared.
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/auth/password-reset/request:
+  post:
+    tags: [Auth]
+    operationId: requestPasswordReset
+    summary: Request a password reset email
+    description: |
+      Generates a short-lived password reset token for active accounts and sends delivery via Resend.
+      Always returns 200 OK for syntactically valid emails to avoid account enumeration.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/auth.yaml#/PasswordResetRequest"
+    responses:
+      "200":
+        description: Password reset instruction accepted.
+        content:
+          application/json:
+            schema:
+              $ref: "../components/schemas/auth.yaml#/PasswordResetRequestResponse"
+      "400":
+        $ref: "../components/responses/errors.yaml#/BadRequestError"
+      "422":
+        $ref: "../components/responses/errors.yaml#/ValidationError"
+      "429":
+        $ref: "../components/responses/errors.yaml#/TooManyRequestsError"
+      "500":
+        $ref: "../components/responses/errors.yaml#/InternalError"
+
+/auth/password-reset/confirm:
+  post:
+    tags: [Auth]
+    operationId: confirmPasswordReset
+    summary: Confirm password reset with token
+    description: Verifies the reset token, updates the user's password hash, and invalidates existing web sessions.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "../components/schemas/auth.yaml#/PasswordResetConfirmRequest"
+    responses:
+      "204":
+        description: Password updated successfully.
+      "400":
+        $ref: "../components/responses/errors.yaml#/BadRequestError"
       "401":
         $ref: "../components/responses/errors.yaml#/UnauthorizedError"
       "422":

@@ -121,6 +121,22 @@ type CreateTokenRequest struct {
 	ExpiresInDays *int   `json:"expires_in_days" validate:"omitempty,min=1,max=3650"`
 }
 
+// PasswordResetRequest represents POST /auth/password-reset/request payload.
+type PasswordResetRequest struct {
+	Email string `json:"email" validate:"required,email,max=255"`
+}
+
+// PasswordResetRequestResponse represents POST /auth/password-reset/request response.
+type PasswordResetRequestResponse struct {
+	Message string `json:"message"`
+}
+
+// OnboardingStatusResponse represents GET /auth/onboarding response.
+type OnboardingStatusResponse struct {
+	NeedsOnboarding bool `json:"needs_onboarding"`
+	HasUsers        bool `json:"has_users"`
+}
+
 // PasswordResetConfirmRequest represents POST /auth/password-reset/confirm payload.
 type PasswordResetConfirmRequest struct {
 	Token       string `json:"token" validate:"required,notblank"`

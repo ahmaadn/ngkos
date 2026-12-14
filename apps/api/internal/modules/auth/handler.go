@@ -46,10 +46,12 @@ func NewHandler(svc *Service, logger *slog.Logger, mws HandlerMiddlewares) *Hand
 
 // RegisterRoutes registers public and authenticated /auth/* endpoints explicitly on mux.
 func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /auth/onboarding", h.OnboardingStatus)
 	mux.Handle("POST /auth/register", middleware.Wrap(h.Register, h.registerRL))
 	mux.Handle("POST /auth/login", middleware.Wrap(h.Login, h.loginRL))
 	mux.HandleFunc("POST /auth/refresh", h.Refresh)
 	mux.HandleFunc("POST /auth/logout", h.Logout)
+	mux.Handle("POST /auth/password-reset/request", middleware.Wrap(h.RequestPasswordReset, h.loginRL))
 	mux.HandleFunc("POST /auth/password-reset/confirm", h.ConfirmPasswordReset)
 
 	mux.Handle("GET /auth/me", middleware.Wrap(h.Me, h.authMW))
@@ -62,6 +64,16 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.Handle("GET /auth/api-keys", middleware.Wrap(h.ListTokens, h.authMW))
 	mux.Handle("POST /auth/api-keys", middleware.Wrap(h.CreateToken, h.authMW))
 	mux.Handle("DELETE /auth/api-keys/{apiKeyId}", middleware.Wrap(h.RevokeAPIKey, h.authMW))
+}
+
+// OnboardingStatus handles GET /api/v1/auth/onboarding.
+func (h *Handler) OnboardingStatus(w http.ResponseWriter, r *http.Request) {
+	res, err := h.svc.OnboardingStatus(r.Context())
+	if err != nil {
+		h.handleError(w, r, err)
+		return
+	}
+	httpx.Ok(w, res)
 }
 
 // Register handles POST /api/v1/auth/register.
@@ -216,6 +228,23 @@ func (h *Handler) revokeTokenByParam(w http.ResponseWriter, r *http.Request, par
 	httpx.NoContent(w)
 }
 
+// RequestPasswordReset handles POST /api/v1/auth/password-reset/request.
+func (h *Handler) RequestPasswordReset(w http.ResponseWriter, r *http.Request) {
+	var req PasswordResetRequest
+	if err := httpx.DecodeJSON(w, r, &req); err != nil {
+		httpx.Error(w, http.StatusBadRequest, "BAD_REQUEST", "Request body harus berupa JSON yang valid.")
+		return
+	}
+
+	if _, err := h.svc.RequestPasswordReset(r.Context(), req.Email); err != nil {
+		h.handleError(w, r, err)
+		return
+	}
+	httpx.Ok(w, PasswordResetRequestResponse{
+		Message: "Jika email terdaftar, instruksi reset password telah dikirim.",
+	})
+}
+
 // ConfirmPasswordReset handles POST /api/v1/auth/password-reset/confirm.
 func (h *Handler) ConfirmPasswordReset(w http.ResponseWriter, r *http.Request) {
 	var req PasswordResetConfirmRequest
@@ -245,6 +274,8 @@ func (h *Handler) handleError(w http.ResponseWriter, r *http.Request, err error)
 		httpx.Error(w, http.StatusTooManyRequests, "RATE_LIMITED", "Terlalu banyak percobaan login gagal. Coba lagi nanti.")
 	case errors.Is(err, ErrJWTDisabled):
 		httpx.Error(w, http.StatusBadRequest, "JWT_DISABLED", "Mode JWT belum dikonfigurasi pada server.")
+	case errors.Is(err, ErrRegistrationClosed):
+		httpx.Error(w, http.StatusForbidden, "REGISTRATION_CLOSED", "Pendaftaran akun ditutup karena akun utama sudah terdaftar.")
 	case errors.Is(err, database.ErrNotFound):
 		httpx.Error(w, http.StatusNotFound, "NOT_FOUND", "Data tidak ditemukan.")
 	case errors.Is(err, database.ErrConflict):

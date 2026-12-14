@@ -24,6 +24,7 @@ type APITokenLookup struct {
 
 // Repository defines persistence operations for users, web_sessions, api_tokens, password_reset_tokens, and login_attempts.
 type Repository interface {
+	CountActiveRealUsers(ctx context.Context) (int, error)
 	CreateUserWithDefaultBook(ctx context.Context, name, email, passwordHash string) (*User, error)
 	GetUserByEmail(ctx context.Context, email string) (*User, error)
 	GetUserByID(ctx context.Context, id int64) (*User, error)
@@ -44,7 +45,7 @@ type Repository interface {
 	RevokeAPIToken(ctx context.Context, tokenID, userID int64, revokedAt string) error
 
 	CreatePasswordResetToken(ctx context.Context, tokenHash string, userID int64, expiresAt string) error
-	ConsumePasswordResetToken(ctx context.Context, tokenHash, now, newPasswordHash string) error
+	ConsumePasswordResetToken(ctx context.Context, tokenHash, now, newPasswordHash string) (int64, error)
 }
 
 // SQLRepository implements Repository using database.Store.
@@ -55,6 +56,20 @@ type SQLRepository struct {
 // NewRepository constructs a SQLRepository backed by db.
 func NewRepository(db database.DB) *SQLRepository {
 	return &SQLRepository{store: database.NewStore(db)}
+}
+
+func (r *SQLRepository) CountActiveRealUsers(ctx context.Context) (int, error) {
+	var count int
+	err := r.store.SQL().QueryRowContext(
+		ctx,
+		`SELECT COUNT(*) FROM users
+		 WHERE password_hash NOT LIKE '$disabled$%'
+		   AND LOWER(email) != 'default@ngkos.local'`,
+	).Scan(&count)
+	if err != nil {
+		return 0, database.MapDBError(err)
+	}
+	return count, nil
 }
 
 func (r *SQLRepository) CreateUserWithDefaultBook(ctx context.Context, name, email, passwordHash string) (*User, error) {
@@ -354,10 +369,10 @@ func (r *SQLRepository) CreatePasswordResetToken(ctx context.Context, tokenHash 
 	return database.MapDBError(err)
 }
 
-func (r *SQLRepository) ConsumePasswordResetToken(ctx context.Context, tokenHash, now, newPasswordHash string) error {
+func (r *SQLRepository) ConsumePasswordResetToken(ctx context.Context, tokenHash, now, newPasswordHash string) (int64, error) {
 	tx, err := r.store.SQL().BeginTx(ctx, nil)
 	if err != nil {
-		return database.MapDBError(err)
+		return 0, database.MapDBError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
@@ -369,7 +384,7 @@ func (r *SQLRepository) ConsumePasswordResetToken(ctx context.Context, tokenHash
 		tokenHash, now,
 	).Scan(&userID)
 	if err != nil {
-		return database.MapDBError(err)
+		return 0, database.MapDBError(err)
 	}
 
 	res, err := tx.ExecContext(
@@ -378,10 +393,10 @@ func (r *SQLRepository) ConsumePasswordResetToken(ctx context.Context, tokenHash
 		now, tokenHash,
 	)
 	if err != nil {
-		return database.MapDBError(err)
+		return 0, database.MapDBError(err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return database.ErrNotFound
+		return 0, database.ErrNotFound
 	}
 
 	if _, err := tx.ExecContext(
@@ -389,7 +404,7 @@ func (r *SQLRepository) ConsumePasswordResetToken(ctx context.Context, tokenHash
 		`UPDATE users SET password_hash = ? WHERE id = ?`,
 		newPasswordHash, userID,
 	); err != nil {
-		return database.MapDBError(err)
+		return 0, database.MapDBError(err)
 	}
 
 	if _, err := tx.ExecContext(
@@ -397,10 +412,13 @@ func (r *SQLRepository) ConsumePasswordResetToken(ctx context.Context, tokenHash
 		`DELETE FROM web_sessions WHERE user_id = ?`,
 		userID,
 	); err != nil {
-		return database.MapDBError(err)
+		return 0, database.MapDBError(err)
 	}
 
-	return database.MapDBError(tx.Commit())
+	if err := tx.Commit(); err != nil {
+		return 0, database.MapDBError(err)
+	}
+	return userID, nil
 }
 
 func nullStringPtr(ns sql.NullString) *string {

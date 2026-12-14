@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"ngkos/api/internal/config"
 	"ngkos/api/internal/database"
 	"ngkos/api/internal/http/middleware"
+	"ngkos/api/internal/mailer"
 	"ngkos/api/internal/securities"
 )
 
@@ -23,6 +25,8 @@ var (
 	ErrUnauthorized = errors.New("unauthorized")
 	// ErrJWTDisabled indicates JWT refresh was called while JWT secrets are unconfigured.
 	ErrJWTDisabled = errors.New("jwt mode is not configured")
+	// ErrRegistrationClosed indicates public registration is disabled after the first user exists.
+	ErrRegistrationClosed = errors.New("registration is closed after initial onboarding")
 )
 
 // ClientMetadata captures request network and user-agent attributes for sessions and login audits.
@@ -44,6 +48,8 @@ type Service struct {
 	validator *Validator
 	jwt       *securities.JWTManager
 	apiKeys   *securities.APIKeyManager
+	mailer    mailer.Sender
+	emailCfg  config.EmailConfig
 	cfg       config.AuthConfig
 	now       func() time.Time
 }
@@ -65,13 +71,52 @@ func NewService(
 	}
 }
 
+// WithMailer configures outbound transactional email delivery and Resend template aliases for auth flows.
+func (s *Service) WithMailer(sender mailer.Sender, emailCfg config.EmailConfig) *Service {
+	if strings.TrimSpace(emailCfg.TemplatePasswordReset) == "" {
+		emailCfg.TemplatePasswordReset = "password-reset"
+	}
+	if strings.TrimSpace(emailCfg.TemplateWelcome) == "" {
+		emailCfg.TemplateWelcome = "welcome"
+	}
+	if strings.TrimSpace(emailCfg.TemplatePasswordChanged) == "" {
+		emailCfg.TemplatePasswordChanged = "password-changed"
+	}
+	emailCfg.AppBaseURL = strings.TrimRight(strings.TrimSpace(emailCfg.AppBaseURL), "/")
+	s.mailer = sender
+	s.emailCfg = emailCfg
+	return s
+}
+
 // CookieConfig returns the configured browser session cookie parameters.
 func (s *Service) CookieConfig() config.SessionConfig {
 	return s.cfg.Session
 }
 
+// OnboardingStatus reports whether the system still requires first-account onboarding.
+func (s *Service) OnboardingStatus(ctx context.Context) (*OnboardingStatusResponse, error) {
+	count, err := s.repo.CountActiveRealUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &OnboardingStatusResponse{
+		NeedsOnboarding: count == 0,
+		HasUsers:        count > 0,
+	}, nil
+}
+
 // Register creates a new user account, seeds its default book, starts a web session, and issues JWTs when enabled.
 func (s *Service) Register(ctx context.Context, req RegisterRequest, meta ClientMetadata) (*SessionCookieResult, error) {
+	if s.cfg.FirstUserOnly {
+		count, err := s.repo.CountActiveRealUsers(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if count > 0 {
+			return nil, ErrRegistrationClosed
+		}
+	}
+
 	in, err := s.validator.ValidateRegister(req)
 	if err != nil {
 		return nil, err
@@ -87,7 +132,14 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest, meta Client
 		return nil, err
 	}
 
-	return s.createAuthSession(ctx, *user, meta)
+	res, err := s.createAuthSession(ctx, *user, meta)
+	if err != nil {
+		return nil, err
+	}
+	if s.mailer != nil {
+		s.sendWelcomeEmail(ctx, user)
+	}
+	return res, nil
 }
 
 // Login verifies email/password with Argon2id, enforces login_attempts rate limits, and creates a web session (+ optional JWTs).
@@ -258,9 +310,14 @@ func (s *Service) Me(ctx context.Context, principal *middleware.Principal) (*Ide
 	}, nil
 }
 
-// RequestPasswordReset creates a short-lived reset token for an active user and returns the plaintext token for delivery.
+// RequestPasswordReset creates a short-lived reset token for an active user, delivers it via mailer if configured, and returns the plaintext token.
 func (s *Service) RequestPasswordReset(ctx context.Context, email string) (string, error) {
-	user, err := s.repo.GetUserByEmail(ctx, email)
+	in, err := s.validator.ValidatePasswordResetRequest(PasswordResetRequest{Email: email})
+	if err != nil {
+		return "", err
+	}
+
+	user, err := s.repo.GetUserByEmail(ctx, in.Email)
 	if err != nil {
 		if errors.Is(err, database.ErrNotFound) {
 			return "", nil
@@ -279,7 +336,73 @@ func (s *Service) RequestPasswordReset(ctx context.Context, email string) (strin
 	if err := s.repo.CreatePasswordResetToken(ctx, hash, user.ID, expiresAt); err != nil {
 		return "", err
 	}
+
+	if s.mailer != nil {
+		if err := s.sendPasswordResetEmail(ctx, user, plain); err != nil {
+			return "", err
+		}
+	}
 	return plain, nil
+}
+
+func (s *Service) sendPasswordResetEmail(ctx context.Context, user *User, token string) error {
+	ttlMinutes := int(s.cfg.Session.PasswordResetTTL.Minutes())
+	if ttlMinutes <= 0 {
+		ttlMinutes = 30
+	}
+
+	resetLink := ""
+	if s.emailCfg.AppBaseURL != "" {
+		resetLink = fmt.Sprintf("%s/reset-password?token=%s", s.emailCfg.AppBaseURL, url.QueryEscape(token))
+	}
+
+	if _, err := s.mailer.Send(ctx, mailer.Message{
+		To:      []string{user.Email},
+		Subject: "Reset Kata Sandi - Ngkos",
+		Template: &mailer.Template{
+			ID: s.emailCfg.TemplatePasswordReset,
+			Variables: map[string]any{
+				"NAME":            user.Name,
+				"RESET_URL":       resetLink,
+				"TOKEN":           token,
+				"EXPIRES_MINUTES": ttlMinutes,
+			},
+		},
+		Tags: map[string]string{"category": "password_reset"},
+	}); err != nil {
+		return fmt.Errorf("send password reset email: %w", err)
+	}
+	return nil
+}
+
+func (s *Service) sendWelcomeEmail(ctx context.Context, user *User) {
+	_, _ = s.mailer.Send(ctx, mailer.Message{
+		To:      []string{user.Email},
+		Subject: "Selamat Datang di Ngkos",
+		Template: &mailer.Template{
+			ID: s.emailCfg.TemplateWelcome,
+			Variables: map[string]any{
+				"NAME":    user.Name,
+				"APP_URL": s.emailCfg.AppBaseURL,
+			},
+		},
+		Tags: map[string]string{"category": "welcome"},
+	})
+}
+
+func (s *Service) sendPasswordChangedEmail(ctx context.Context, user *User, changedAt time.Time) {
+	_, _ = s.mailer.Send(ctx, mailer.Message{
+		To:      []string{user.Email},
+		Subject: "Kata Sandi Berhasil Diubah - Ngkos",
+		Template: &mailer.Template{
+			ID: s.emailCfg.TemplatePasswordChanged,
+			Variables: map[string]any{
+				"NAME":       user.Name,
+				"CHANGED_AT": changedAt.UTC().Format("02 Jan 2006 15:04 UTC"),
+			},
+		},
+		Tags: map[string]string{"category": "password_changed"},
+	})
 }
 
 // ConfirmPasswordReset verifies the reset token, updates the Argon2id password hash, and invalidates existing sessions.
@@ -294,11 +417,20 @@ func (s *Service) ConfirmPasswordReset(ctx context.Context, req PasswordResetCon
 		return fmt.Errorf("hash password: %w", err)
 	}
 
-	err = s.repo.ConsumePasswordResetToken(ctx, securities.HashOpaqueToken(in.Token), formatDBTimestamp(s.now()), pwHash)
+	now := s.now()
+	userID, err := s.repo.ConsumePasswordResetToken(ctx, securities.HashOpaqueToken(in.Token), formatDBTimestamp(now), pwHash)
 	if errors.Is(err, database.ErrNotFound) {
 		return ErrUnauthorized
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	if s.mailer != nil {
+		if user, lookupErr := s.repo.GetUserByID(ctx, userID); lookupErr == nil {
+			s.sendPasswordChangedEmail(ctx, user, now)
+		}
+	}
+	return nil
 }
 
 // AuthenticateRequest implements middleware.Authenticator for Bearer ngk_... API tokens, Bearer JWTs, X-API-Key, and HttpOnly session cookies.
