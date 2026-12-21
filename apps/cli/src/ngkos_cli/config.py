@@ -13,6 +13,7 @@ from ngkos_cli.domain.models import (
     CategoryType,
     PlanPriority,
     PlanStatus,
+    TrackPeriod,
     TransactionType,
 )
 
@@ -29,12 +30,28 @@ ACCOUNT_TYPES: Final[tuple[AccountType, ...]] = ("cash", "bank", "ewallet")
 EXPORT_FORMATS: Final[tuple[ExportFormat, ...]] = ("csv", "xlsx", "json")
 PLAN_STATUSES: Final[tuple[PlanStatus, ...]] = ("planned", "bought", "skipped")
 PLAN_PRIORITIES: Final[tuple[PlanPriority, ...]] = ("low", "medium", "high")
+TRACK_PERIODS: Final[tuple[TrackPeriod, ...]] = (
+    "12h",
+    "24h",
+    "7d",
+    "30d",
+    "month",
+    "3m",
+    "year",
+    "all",
+)
+TRACK_MAX_CARD_CATEGORIES: Final = 6
 
 # Database & storage
 ENV_DB_PATH: Final = "NGKOS_DB"
 DEFAULT_DB_NAME: Final = "ngkos.db"
-DB_SCHEMA_VERSION: Final = 2
+DB_SCHEMA_VERSION: Final = 4
 DB_LOCAL: Final = False
+ENV_BACKUP_DIR: Final = "NGKOS_BACKUP_DIR"
+ENV_AUTO_BACKUP: Final = "NGKOS_AUTO_BACKUP"
+DEFAULT_BACKUP_DIR_NAME: Final = "backups"
+DEFAULT_AUTO_BACKUP_INTERVAL_HOURS: Final = 24
+DEFAULT_AUTO_BACKUP_KEEP_COUNT: Final = 10
 
 _IS_COMPILED: Final[bool] = "__compiled__" in globals()
 _PACKAGE_DIR: Final[Path] = Path(__file__).resolve().parent
@@ -85,6 +102,7 @@ CMD_OUT: Final = "out"
 CMD_IN: Final = "in"
 CMD_TF: Final = "tf"
 CMD_LOG: Final = "log"
+CMD_DETAIL: Final = "detail"
 CMD_EDIT: Final = "edit"
 CMD_RM: Final = "rm"
 CMD_BALANCE: Final = "saldo"
@@ -92,10 +110,12 @@ CMD_SUMMARY: Final = "rekap"
 CMD_BUDGET: Final = "budget"
 CMD_BILL: Final = "tagihan"
 CMD_PLAN: Final = "plan"
+CMD_TRACK: Final = "track"
 CMD_ACCOUNT: Final = "akun"
 CMD_CATEGORY: Final = "kategori"
 CMD_EXPORT: Final = "export"
 CMD_RESET: Final = "reset"
+CMD_BACKUP: Final = "backup"
 CMD_TUI: Final = "tui"
 CMD_LOCATION: Final = "lokasi"
 
@@ -108,9 +128,11 @@ DEFAULT_COMMAND_ALIASES: Final[dict[str, tuple[str, ...]]] = {
     CMD_SUMMARY: ("summary", "ringkas"),
     CMD_BILL: ("bill",),
     CMD_PLAN: ("plans", "rencana", "wishlist"),
+    CMD_TRACK: ("tracks", "grup"),
     CMD_ACCOUNT: ("account",),
     CMD_CATEGORY: ("category",),
     CMD_EXPORT: ("ekspor",),
+    CMD_BACKUP: ("cadangan",),
     CMD_LOCATION: ("location",),
 }
 

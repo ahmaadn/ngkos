@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
 
@@ -11,6 +11,7 @@ from ngkos_cli.config import (
     CategoryType,
     PlanPriority,
     PlanStatus,
+    TrackPeriod,
     TransactionType,
 )
 from ngkos_cli.domain.models import (
@@ -25,13 +26,18 @@ from ngkos_cli.domain.models import (
     PlanLink,
     RecurringBill,
     RecurringBillStatus,
+    Track,
+    TrackCardSummary,
+    TrackDetail,
     Transaction,
 )
 from ngkos_cli.services.accounts import AccountService
+from ngkos_cli.services.backup import BackupService
 from ngkos_cli.services.budgets import BudgetService
 from ngkos_cli.services.ledger import LedgerService
 from ngkos_cli.services.plans import PlanService
 from ngkos_cli.services.resolvers import EntityResolver
+from ngkos_cli.services.tracks import TrackService
 from ngkos_cli.storage.base import TransactionRepository
 from ngkos_cli.storage.sqlite.connection import resolve_db_path as _resolve_sqlite_db_path
 from ngkos_cli.storage.sqlite.repository import SqliteRepository
@@ -54,6 +60,8 @@ class ServiceNgkos:
         self.budgets = BudgetService(repo, self.resolver, self.today)
         self.ledger = LedgerService(repo, self.resolver, self.today)
         self.plans = PlanService(repo, self.resolver, self.ledger, self.today)
+        self.tracks = TrackService(repo, self.resolver, self.today)
+        self.backups = BackupService(repo)
 
     @staticmethod
     def resolve_db_path(db_path: Path | str | None = None) -> Path:
@@ -65,9 +73,14 @@ class ServiceNgkos:
         cls,
         db_path: Path | str | None = None,
         time: Callable[[], date] = date.today,
+        *,
+        auto_backup: bool = True,
     ) -> ServiceNgkos:
         """Create a service instance backed by a resolved SQLite repository."""
-        return cls(SqliteRepository(db_path), time=time)
+        service = cls(SqliteRepository(db_path), time=time)
+        if auto_backup:
+            service.backups.run_auto_backup_if_due()
+        return service
 
     @property
     def db_path(self) -> Path:
@@ -158,8 +171,10 @@ class ServiceNgkos:
         to_account: str | int | None = None,
         category: str | int | None = None,
         recurring_bill_id: int | None = None,
+        parent_transaction_id: int | None = None,
+        raise_parent: bool = False,
     ) -> Transaction:
-        """Validate and persist a new income, expense, or transfer transaction."""
+        """Validate and persist a new income, expense, transfer, or detail transaction."""
         return self.ledger.record_transaction(
             tx_type,
             amount,
@@ -169,6 +184,8 @@ class ServiceNgkos:
             to_account=to_account,
             category=category,
             recurring_bill_id=recurring_bill_id,
+            parent_transaction_id=parent_transaction_id,
+            raise_parent=raise_parent,
         )
 
     def update_transaction(
@@ -181,6 +198,7 @@ class ServiceNgkos:
         category: str | int | None = None,
         account: str | int | None = None,
         to_account: str | int | None = None,
+        raise_parent: bool = False,
     ) -> Transaction:
         """Partially update an existing transaction while enforcing schema invariants."""
         return self.ledger.update_transaction(
@@ -191,6 +209,7 @@ class ServiceNgkos:
             category=category,
             account=account,
             to_account=to_account,
+            raise_parent=raise_parent,
         )
 
     def delete_transaction(self, transaction_id: int) -> Transaction:
@@ -200,6 +219,10 @@ class ServiceNgkos:
     def get_transaction(self, transaction_id: int) -> Transaction:
         """Fetch a single transaction by ID."""
         return self.ledger.get_transaction(transaction_id)
+
+    def list_transaction_children(self, parent_id: int) -> list[Transaction]:
+        """Return child detail transactions belonging to a top-level expense."""
+        return self.ledger.list_transaction_children(parent_id)
 
     def list_transactions(
         self,
@@ -211,6 +234,8 @@ class ServiceNgkos:
         category: str | None = None,
         account: str | None = None,
         transaction_type: TransactionType | None = None,
+        include_children: bool = False,
+        parent_transaction_id: int | None = None,
     ) -> list[Transaction]:
         """Filter transactions with flexible text/date/category/account criteria."""
         return self.ledger.list_transactions(
@@ -221,6 +246,8 @@ class ServiceNgkos:
             category=category,
             account=account,
             transaction_type=transaction_type,
+            include_children=include_children,
+            parent_transaction_id=parent_transaction_id,
         )
 
     def list_month_transactions(self, month: date | str | None = None) -> list[Transaction]:
@@ -571,3 +598,84 @@ class ServiceNgkos:
     def delete_plan_link(self, link_id: int) -> PlanLink:
         """Delete a purchase link by ID."""
         return self.plans.delete_plan_link(link_id)
+
+    # ------------------------------------------------------------------
+    # Transaction Tracks
+    # ------------------------------------------------------------------
+
+    def resolve_track(self, query: str | int) -> Track:
+        """Resolve a transaction track by ID or fuzzy name."""
+        return self.resolver.resolve_track(query)
+
+    def list_tracks(self) -> list[Track]:
+        """List all transaction tracks."""
+        return self.tracks.list_tracks()
+
+    def get_track(self, identifier: str | int) -> Track:
+        """Fetch a transaction track by ID or fuzzy name."""
+        return self.tracks.get_track(identifier)
+
+    def create_track(
+        self,
+        name: str,
+        *,
+        description: str = "",
+        sort_order: int | str = 0,
+        categories: Sequence[str | int] = (),
+    ) -> Track:
+        """Create a new transaction track grouping existing categories."""
+        return self.tracks.create_track(
+            name,
+            description=description,
+            sort_order=sort_order,
+            categories=categories,
+        )
+
+    def update_track(
+        self,
+        identifier: str | int,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        sort_order: int | str | None = None,
+        categories: Sequence[str | int] | None = None,
+    ) -> Track:
+        """Update an existing transaction track."""
+        return self.tracks.update_track(
+            identifier,
+            name=name,
+            description=description,
+            sort_order=sort_order,
+            categories=categories,
+        )
+
+    def delete_track(self, identifier: str | int) -> Track:
+        """Delete a transaction track without affecting transactions or categories."""
+        return self.tracks.delete_track(identifier)
+
+    def list_track_summaries(
+        self,
+        *,
+        period: TrackPeriod = "month",
+        reference_month: date | str | None = None,
+    ) -> list[TrackCardSummary]:
+        """Compute card summaries for all tracks in the chosen period."""
+        return self.tracks.list_track_summaries(period=period, reference_month=reference_month)
+
+    def get_track_detail(
+        self,
+        identifier: str | int,
+        *,
+        period: TrackPeriod = "month",
+        reference_month: date | str | None = None,
+        category_id: int | None = None,
+        search: str | None = None,
+    ) -> TrackDetail:
+        """Return detailed analytics, trend buckets, and transactions for a track."""
+        return self.tracks.get_track_detail(
+            identifier,
+            period=period,
+            reference_month=reference_month,
+            category_id=category_id,
+            search=search,
+        )

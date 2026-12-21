@@ -174,6 +174,8 @@ class SqliteConnectionManager:
                 DELETE FROM plan_links;
                 DELETE FROM plans;
                 DELETE FROM plan_groups;
+                DELETE FROM track_categories;
+                DELETE FROM tracks;
                 DELETE FROM transactions;
                 DELETE FROM budgets;
                 DELETE FROM recurring_bills;
@@ -205,6 +207,86 @@ class SqliteConnectionManager:
         with closing(sqlite3.connect(backup_path)) as backup_conn:
             source_conn.backup(backup_conn)
         return backup_path
+
+    def backup_to(self, target_path: Path) -> Path:
+        """Write a WAL-safe backup copy of the database to ``target_path``.
+
+        Writes to a temporary sibling file first and atomically replaces
+        ``target_path`` so an interrupted backup never leaves a corrupt file.
+
+        Args:
+            target_path: Destination file path for the SQLite backup.
+
+        Returns:
+            Resolved path of the completed backup file.
+
+        Raises:
+            DatabaseError: If copying the database fails.
+        """
+        resolved_target = target_path.expanduser().resolve()
+        resolved_target.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = resolved_target.with_name(f"{resolved_target.name}.tmp")
+        try:
+            with (
+                self.connection(foreign_keys=False) as source_conn,
+                closing(sqlite3.connect(temp_path)) as backup_conn,
+            ):
+                source_conn.backup(backup_conn)
+            os.replace(temp_path, resolved_target)
+        except sqlite3.Error as err:
+            temp_path.unlink(missing_ok=True)
+            raise DatabaseError(f"Failed to back up database to {resolved_target}: {err}") from err
+        except OSError as err:
+            temp_path.unlink(missing_ok=True)
+            raise DatabaseError(f"Failed to write backup file {resolved_target}: {err}") from err
+        return resolved_target
+
+    def restore_from(self, source_path: Path) -> None:
+        """Validate ``source_path`` and restore its contents into the active database.
+
+        Args:
+            source_path: Path to an existing SQLite backup file.
+
+        Raises:
+            DatabaseError: If the backup file is missing, corrupt, or unreadable.
+            DatabaseVersionError: If the backup schema version is newer than this app.
+        """
+        resolved_source = source_path.expanduser().resolve()
+        if not resolved_source.is_file():
+            raise DatabaseError(f"File cadangan tidak ditemukan: {resolved_source}")
+
+        try:
+            with closing(sqlite3.connect(resolved_source)) as check_conn:
+                integrity = check_conn.execute("PRAGMA quick_check;").fetchone()
+                if integrity is None or str(integrity[0]).lower() != "ok":
+                    raise DatabaseError(f"File cadangan tidak valid atau rusak: {resolved_source}")
+                backup_version = int(check_conn.execute("PRAGMA user_version;").fetchone()[0])
+                if backup_version > config.DB_SCHEMA_VERSION:
+                    raise DatabaseVersionError(
+                        f"Versi database cadangan (v{backup_version}) lebih baru dari aplikasi "
+                        f"(v{config.DB_SCHEMA_VERSION})."
+                    )
+                with self.connection(foreign_keys=False) as dest_conn:
+                    check_conn.backup(dest_conn)
+        except sqlite3.Error as err:
+            raise DatabaseError(f"Gagal memulihkan database dari {resolved_source}: {err}") from err
+
+        self.initialize()
+
+    def has_user_data(self) -> bool:
+        """Return whether the database contains any user-created records."""
+        user_tables = ("transactions", "budgets", "recurring_bills", "plans", "tracks")
+        with self.connection(foreign_keys=False) as conn:
+            for table_name in user_tables:
+                exists = conn.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    (table_name,),
+                ).fetchone()
+                if exists is None:
+                    continue
+                if conn.execute(f"SELECT 1 FROM {table_name} LIMIT 1").fetchone() is not None:
+                    return True
+        return False
 
     def _apply_migration(self, conn: sqlite3.Connection, target_version: int) -> None:
         """Apply a single versioned SQL or callable migration step."""

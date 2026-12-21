@@ -187,6 +187,7 @@ class SqliteBudgetStore:
                     MAX(transaction_date) AS latest_date
                 FROM transactions
                 WHERE recurring_bill_id IS NOT NULL
+                  AND parent_transaction_id IS NULL
                   AND strftime('%Y-%m', transaction_date) = ?
                 GROUP BY recurring_bill_id
                 """,

@@ -41,6 +41,7 @@ EXPORT_HEADERS: tuple[str, ...] = (
     "amount",
     "note",
     "created_at",
+    "parent_transaction_id",
 )
 
 
@@ -62,6 +63,10 @@ def serialize_transaction(tx: Transaction) -> dict[str, Any]:
         "note": tx.note,
         "created_at": tx.created_at,
         "updated_at": tx.updated_at,
+        "parent_transaction_id": tx.parent_transaction_id,
+        "detail_count": tx.detail_count,
+        "allocated_amount": tx.allocated_amount,
+        "unallocated_amount": tx.unallocated_amount,
     }
 
 
@@ -275,6 +280,7 @@ def write_csv(target: TextIO, transactions: Sequence[Transaction]) -> None:
                 tx.amount,
                 tx.note,
                 tx.created_at,
+                tx.parent_transaction_id if tx.parent_transaction_id is not None else "",
             )
         )
 
@@ -318,6 +324,7 @@ def write_xlsx(output_path: Path, transactions: Sequence[Transaction]) -> None:
                 tx.amount,
                 tx.note,
                 tx.created_at,
+                tx.parent_transaction_id if tx.parent_transaction_id is not None else "",
             )
         )
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -22,6 +22,7 @@ from ngkos_cli.domain.models import (
     PlanGroupSummary,
     PlanLink,
     RecurringBill,
+    Track,
     Transaction,
     TransactionFilter,
 )
@@ -29,6 +30,7 @@ from ngkos_cli.storage.sqlite.accounts import SqliteAccountStore
 from ngkos_cli.storage.sqlite.budgets import SqliteBudgetStore
 from ngkos_cli.storage.sqlite.connection import SqliteConnectionManager, resolve_db_path
 from ngkos_cli.storage.sqlite.plans import SqlitePlanStore
+from ngkos_cli.storage.sqlite.tracks import SqliteTrackStore
 from ngkos_cli.storage.sqlite.transactions import SqliteTransactionStore
 
 __all__ = (
@@ -46,6 +48,7 @@ class SqliteRepository:
         self._transactions = SqliteTransactionStore(self._db)
         self._budgets = SqliteBudgetStore(self._db)
         self._plans = SqlitePlanStore(self._db)
+        self._tracks = SqliteTrackStore(self._db)
 
     @property
     def db_path(self) -> Path:
@@ -59,6 +62,18 @@ class SqliteRepository:
     def reset_all_data(self) -> None:
         """Delete all records across all tables without re-seeding."""
         self._db.reset_all_data()
+
+    def backup_to(self, target_path: Path) -> Path:
+        """Write a WAL-safe backup copy of the database to ``target_path``."""
+        return self._db.backup_to(target_path)
+
+    def restore_from(self, source_path: Path) -> None:
+        """Validate and restore database contents from ``source_path``."""
+        self._db.restore_from(source_path)
+
+    def has_user_data(self) -> bool:
+        """Return whether the database contains any user-created records."""
+        return self._db.has_user_data()
 
     @contextmanager
     def connection(self, foreign_keys: bool = True) -> Iterator[sqlite3.Connection]:
@@ -131,9 +146,31 @@ class SqliteRepository:
         """Insert a new transaction record."""
         return self._transactions.create_transaction(data)
 
+    def create_detail_and_raise_parent(
+        self, data: NewTransaction, new_parent_amount: int
+    ) -> Transaction:
+        """Atomically raise parent expense amount and insert a new detail row."""
+        return self._transactions.create_detail_and_raise_parent(data, new_parent_amount)
+
     def update_transaction(self, transaction_id: int, data: NewTransaction) -> Transaction:
         """Update an existing transaction record."""
         return self._transactions.update_transaction(transaction_id, data)
+
+    def update_detail_and_raise_parent(
+        self,
+        transaction_id: int,
+        data: NewTransaction,
+        parent_id: int,
+        new_parent_amount: int,
+    ) -> Transaction:
+        """Atomically raise parent expense amount and update a child detail row."""
+        return self._transactions.update_detail_and_raise_parent(
+            transaction_id, data, parent_id, new_parent_amount
+        )
+
+    def update_parent_with_sync(self, transaction_id: int, data: NewTransaction) -> Transaction:
+        """Atomically update a parent transaction and sync account/date to all children."""
+        return self._transactions.update_parent_with_sync(transaction_id, data)
 
     def delete_transaction(self, transaction_id: int) -> Transaction:
         """Delete a transaction and return the deleted record."""
@@ -147,9 +184,23 @@ class SqliteRepository:
         """Query transactions with optional filters, ordered newest first."""
         return self._transactions.list_transactions(filters=filters)
 
+    def list_transaction_children(self, parent_id: int) -> list[Transaction]:
+        """List all child detail transactions belonging to `parent_id`, ordered oldest first."""
+        return self._transactions.list_transaction_children(parent_id)
+
     def list_transactions_by_month(self, month: date) -> list[Transaction]:
-        """List all transactions within the given calendar month, newest first."""
+        """List all top-level transactions within the given calendar month, newest first."""
         return self._transactions.list_transactions_by_month(month)
+
+    def list_effective_transactions(
+        self, filters: TransactionFilter | None = None
+    ) -> list[Transaction]:
+        """Query effective category-level rows (children + positive parent remainders)."""
+        return self._transactions.list_effective_transactions(filters=filters)
+
+    def list_effective_transactions_by_month(self, month: date) -> list[Transaction]:
+        """List all effective transactions within the given calendar month, newest first."""
+        return self._transactions.list_effective_transactions_by_month(month)
 
     def balance_before(self, target_date: date) -> int:
         """Compute cumulative balance across all accounts before `target_date`."""
@@ -319,3 +370,57 @@ class SqliteRepository:
     def delete_plan_link(self, link_id: int) -> PlanLink:
         """Delete a purchase link by ID."""
         return self._plans.delete_plan_link(link_id)
+
+    # ------------------------------------------------------------------
+    # Transaction Tracks
+    # ------------------------------------------------------------------
+
+    def list_tracks(self) -> list[Track]:
+        """List all tracks ordered by sort order and name."""
+        return self._tracks.list_tracks()
+
+    def get_track(self, track_id: int) -> Track:
+        """Fetch a single track by ID."""
+        return self._tracks.get_track(track_id)
+
+    def create_track(
+        self,
+        name: str,
+        *,
+        description: str = "",
+        sort_order: int = 0,
+        category_ids: Sequence[int] = (),
+    ) -> Track:
+        """Create a new transaction track with linked categories."""
+        return self._tracks.create_track(
+            name,
+            description=description,
+            sort_order=sort_order,
+            category_ids=category_ids,
+        )
+
+    def update_track(
+        self,
+        track_id: int,
+        *,
+        name: str,
+        description: str,
+        sort_order: int,
+        category_ids: Sequence[int],
+    ) -> Track:
+        """Update track metadata and replace its linked categories."""
+        return self._tracks.update_track(
+            track_id,
+            name=name,
+            description=description,
+            sort_order=sort_order,
+            category_ids=category_ids,
+        )
+
+    def delete_track(self, track_id: int) -> Track:
+        """Delete a track without modifying any transactions or categories."""
+        return self._tracks.delete_track(track_id)
+
+    def list_track_categories(self, track_id: int | None = None) -> dict[int, list[Category]]:
+        """Map track IDs to their linked `Category` objects (including inactive ones)."""
+        return self._tracks.list_track_categories(track_id=track_id)

@@ -9,7 +9,10 @@ from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
 from textual.widgets import Button, Static
 
+from ngkos_cli import config
 from ngkos_cli.exceptions import NgkosError
+from ngkos_cli.services.backup import is_auto_backup_enabled
+from ngkos_cli.tui import messages
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
 from ngkos_cli.tui.screens.confirm import ConfirmModal
 from ngkos_cli.tui.widgets.label_button import LabelButton
@@ -21,6 +24,7 @@ class SettingsScreen(NgkosBaseScreen):
 
     BINDINGS = [  # noqa: RUF012
         Binding("escape", "back", "Kembali", show=False),
+        Binding("b", "backup_now", "Cadangkan sekarang", show=False),
         Binding("r", "reset_data", "Reset semua data", show=False),
         Binding("left", "focus_prev", "", show=False),
         Binding("right", "focus_next", "", show=False),
@@ -36,11 +40,15 @@ class SettingsScreen(NgkosBaseScreen):
                 with Vertical(classes="card"):
                     yield Static("Ringkasan Data", classes="section-title")
                     yield Static(id="settings-summary")
+                with Vertical(classes="card"):
+                    yield Static(messages.BACKUP_SECTION_TITLE, classes="section-title")
+                    yield Static(id="settings-backup-summary")
                 yield Static("", id="status")
             with Horizontal(id="actions"):
+                yield LabelButton(messages.BACKUP_NOW_BUTTON, id="backup-now")
                 yield LabelButton("Reset semua data", id="reset-data", classes="danger")
                 yield LabelButton("Kembali", id="back")
-        yield Static("r reset semua data · esc kembali · q keluar", id="hint")
+        yield Static(messages.BACKUP_HINT, id="hint")
 
     def on_mount(self) -> None:
         self.refresh_view()
@@ -69,6 +77,38 @@ class SettingsScreen(NgkosBaseScreen):
         grid.add_row("Rencana pembelian", str(plan_count))
 
         self.query_one("#settings-summary", Static).update(grid)
+        self._refresh_backup_summary()
+
+    def _refresh_backup_summary(self) -> None:
+        backup_dir = self.service.backups.resolve_backup_dir()
+        backups = self.service.backups.list_backups(include_migration=False)
+        auto_count = sum(1 for item in backups if item.kind == "auto")
+        manual_count = sum(1 for item in backups if item.kind == "manual")
+        latest_text = (
+            backups[0].created_at.strftime("%Y-%m-%d %H:%M:%S")
+            if backups
+            else messages.BACKUP_LATEST_EMPTY
+        )
+        status_text = (
+            messages.BACKUP_STATUS_ENABLED.format(
+                hours=config.DEFAULT_AUTO_BACKUP_INTERVAL_HOURS,
+                keep=config.DEFAULT_AUTO_BACKUP_KEEP_COUNT,
+            )
+            if is_auto_backup_enabled()
+            else messages.BACKUP_STATUS_DISABLED
+        )
+
+        backup_grid = Table.grid(padding=(0, 3))
+        backup_grid.add_column(style="bold")
+        backup_grid.add_column()
+        backup_grid.add_row("Status", status_text)
+        backup_grid.add_row("Folder", str(backup_dir))
+        backup_grid.add_row("Terakhir", latest_text)
+        backup_grid.add_row(
+            "Jumlah",
+            messages.BACKUP_COUNTS_TEXT.format(auto_count=auto_count, manual_count=manual_count),
+        )
+        self.query_one("#settings-backup-summary", Static).update(backup_grid)
 
     def action_focus_next(self) -> None:
         self.focus_next()
@@ -78,10 +118,25 @@ class SettingsScreen(NgkosBaseScreen):
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         event.stop()
-        if event.button.id == "reset-data":
+        if event.button.id == "backup-now":
+            self.action_backup_now()
+        elif event.button.id == "reset-data":
             self.action_reset_data()
         elif event.button.id == "back":
             self.action_back()
+
+    def action_backup_now(self) -> None:
+        """Create a manual SQLite backup immediately."""
+        try:
+            record = self.service.backups.create_backup(kind="manual")
+        except NgkosError as err:
+            self.notify(str(err), severity="error")
+            return
+        self._refresh_backup_summary()
+        message = messages.NOTIFY_BACKUP_CREATED.format(filename=record.filename)
+        success_color = self.active_theme.success or "green"
+        self.query_one("#status", Static).update(Text(message, style=success_color))
+        self.notify(message)
 
     def action_reset_data(self) -> None:
         """Show confirmation modal before resetting all database records."""

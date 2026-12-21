@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Protocol
@@ -20,6 +21,7 @@ from ngkos_cli.domain.models import (
     PlanGroupSummary,
     PlanLink,
     RecurringBill,
+    Track,
     Transaction,
     TransactionFilter,
 )
@@ -39,6 +41,18 @@ class TransactionRepository(Protocol):
 
     def reset_all_data(self) -> None:
         """Delete all records across all tables without re-seeding."""
+        ...
+
+    def backup_to(self, target_path: Path) -> Path:
+        """Write a consistent backup copy of the database to ``target_path``."""
+        ...
+
+    def restore_from(self, source_path: Path) -> None:
+        """Validate and restore database contents from ``source_path``."""
+        ...
+
+    def has_user_data(self) -> bool:
+        """Return whether the database contains any user-created records."""
         ...
 
     # Accounts
@@ -73,7 +87,21 @@ class TransactionRepository(Protocol):
     # Transactions
     def create_transaction(self, data: NewTransaction) -> Transaction: ...
 
+    def create_detail_and_raise_parent(
+        self, data: NewTransaction, new_parent_amount: int
+    ) -> Transaction: ...
+
     def update_transaction(self, transaction_id: int, data: NewTransaction) -> Transaction: ...
+
+    def update_detail_and_raise_parent(
+        self,
+        transaction_id: int,
+        data: NewTransaction,
+        parent_id: int,
+        new_parent_amount: int,
+    ) -> Transaction: ...
+
+    def update_parent_with_sync(self, transaction_id: int, data: NewTransaction) -> Transaction: ...
 
     def delete_transaction(self, transaction_id: int) -> Transaction: ...
 
@@ -81,7 +109,15 @@ class TransactionRepository(Protocol):
 
     def list_transactions(self, filters: TransactionFilter | None = None) -> list[Transaction]: ...
 
+    def list_transaction_children(self, parent_id: int) -> list[Transaction]: ...
+
     def list_transactions_by_month(self, month: date) -> list[Transaction]: ...
+
+    def list_effective_transactions(
+        self, filters: TransactionFilter | None = None
+    ) -> list[Transaction]: ...
+
+    def list_effective_transactions_by_month(self, month: date) -> list[Transaction]: ...
 
     def balance_before(self, target_date: date) -> int: ...
 
@@ -173,3 +209,31 @@ class TransactionRepository(Protocol):
     def set_primary_plan_link(self, link_id: int) -> PlanLink: ...
 
     def delete_plan_link(self, link_id: int) -> PlanLink: ...
+
+    # Transaction Tracks
+    def list_tracks(self) -> list[Track]: ...
+
+    def get_track(self, track_id: int) -> Track: ...
+
+    def create_track(
+        self,
+        name: str,
+        *,
+        description: str = "",
+        sort_order: int = 0,
+        category_ids: Sequence[int] = (),
+    ) -> Track: ...
+
+    def update_track(
+        self,
+        track_id: int,
+        *,
+        name: str,
+        description: str,
+        sort_order: int,
+        category_ids: Sequence[int],
+    ) -> Track: ...
+
+    def delete_track(self, track_id: int) -> Track: ...
+
+    def list_track_categories(self, track_id: int | None = None) -> dict[int, list[Category]]: ...

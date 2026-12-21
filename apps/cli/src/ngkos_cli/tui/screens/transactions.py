@@ -11,11 +11,12 @@ from textual.widgets import Button, DataTable, Input, Static
 from ngkos_cli.cli.render import build_transaction_cells
 from ngkos_cli.config import TransactionType
 from ngkos_cli.exceptions import NgkosError
+from ngkos_cli.tui import messages
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
 from ngkos_cli.tui.screens.confirm import ConfirmModal
 from ngkos_cli.tui.widgets.label_button import LabelButton
 from ngkos_cli.tui.widgets.month_nav import MonthNav
-from ngkos_cli.utils.dates import month_name, shift_month, start_of_month
+from ngkos_cli.utils.dates import end_of_month, month_name, shift_month, start_of_month
 from ngkos_cli.utils.formatting import format_rupiah
 
 
@@ -24,6 +25,7 @@ class TransactionsScreen(NgkosBaseScreen):
 
     BINDINGS = [  # noqa: RUF012
         Binding("escape", "escape_or_back", "Kembali", show=False),
+        Binding("enter", "open_detail", "Detail", show=False),
         Binding("a", "add_tx('expense')", "Pengeluaran", show=False),
         Binding("i", "add_tx('income')", "Pemasukan", show=False),
         Binding("f", "add_tx('transfer')", "Transfer", show=False),
@@ -52,10 +54,7 @@ class TransactionsScreen(NgkosBaseScreen):
                 yield LabelButton("Ubah", id="edit-tx")
                 yield LabelButton("Hapus", id="delete-tx", classes="danger")
                 yield LabelButton("Kembali", id="back")
-        yield Static(
-            "a/i/f catat · e/d ubah/hapus · / cari · b/n/t bulan · esc kembali · q keluar",
-            id="hint",
-        )
+        yield Static(messages.TX_LIST_HINT, id="hint")
 
     def on_mount(self) -> None:
         table = self.query_one(DataTable)
@@ -74,6 +73,10 @@ class TransactionsScreen(NgkosBaseScreen):
         if event.input.id == "search-bar":
             event.stop()
             self.query_one(DataTable).focus()
+
+    def on_data_table_row_selected(self, event: DataTable.RowSelected) -> None:
+        event.stop()
+        self.action_open_detail()
 
     def on_month_nav_month_changed(self, event: MonthNav.MonthChanged) -> None:
         event.stop()
@@ -99,19 +102,15 @@ class TransactionsScreen(NgkosBaseScreen):
             self.action_back()
 
     def refresh_view(self) -> None:
-        """Reload monthly transactions filtered by search text."""
+        """Reload monthly top-level transactions filtered by search text (including children)."""
         month = self.ngkos.active_month
-        query = self.query_one("#search-bar", Input).value.strip().lower()
-        items = self.service.list_month_transactions(month)
-        if query:
-            items = [
-                tx
-                for tx in items
-                if query in tx.note.lower()
-                or query in (tx.category_name or "").lower()
-                or query in tx.account_name.lower()
-                or query in (tx.to_account_name or "").lower()
-            ]
+        query = self.query_one("#search-bar", Input).value.strip()
+        first_day = start_of_month(month)
+        items = self.service.list_transactions(
+            date_from=first_day,
+            date_to=end_of_month(first_day),
+            search=query or None,
+        )
 
         table = self.query_one(DataTable)
         old_row = table.cursor_row
@@ -174,6 +173,17 @@ class TransactionsScreen(NgkosBaseScreen):
     def action_add_tx(self, tx_type: TransactionType) -> None:
         self.ngkos.open_transaction_form(tx_type, on_saved=self.refresh_view)
 
+    def action_open_detail(self) -> None:
+        tx_id = self._selected_tx_id()
+        if tx_id is None:
+            self.notify("Tidak ada transaksi yang dipilih.", severity="warning")
+            return
+        tx = self.service.get_transaction(tx_id)
+        if tx.type == "expense":
+            self.ngkos.open_transaction_detail(tx.id, on_changed=self.refresh_view)
+        else:
+            self.ngkos.open_transaction_form(tx.type, initial=tx, on_saved=self.refresh_view)
+
     def action_edit_tx(self) -> None:
         tx_id = self._selected_tx_id()
         if tx_id is None:
@@ -193,6 +203,11 @@ class TransactionsScreen(NgkosBaseScreen):
             f"{tx.transaction_date.isoformat()} · {cat_label} · "
             f'{format_rupiah(tx.amount)}\n"{tx.note}"'
         )
+        if tx.has_details:
+            warning = messages.TX_PARENT_DELETE_WARNING.format(count=tx.detail_count)
+            prompt = f"Hapus transaksi ini?\n\n{detail}\n\n{warning}"
+        else:
+            prompt = f"Hapus transaksi ini?\n\n{detail}"
 
         def on_confirmed(accepted: bool | None) -> None:
             if not accepted:
@@ -203,9 +218,9 @@ class TransactionsScreen(NgkosBaseScreen):
                 self.notify(str(err), severity="error")
                 return
             self.refresh_view()
-            self.notify("Transaksi dihapus.")
+            self.notify(messages.NOTIFY_TX_DELETED)
 
         self.app.push_screen(
-            ConfirmModal(f"Hapus transaksi ini?\n\n{detail}"),
+            ConfirmModal(prompt),
             on_confirmed,
         )

@@ -14,7 +14,7 @@ from ngkos_cli.exceptions import NgkosError
 from ngkos_cli.services.export import export_transactions
 from ngkos_cli.tui.screens.base import NgkosBaseScreen
 from ngkos_cli.tui.widgets.label_button import LabelButton
-from ngkos_cli.utils.dates import month_name
+from ngkos_cli.utils.dates import end_of_month, month_name, start_of_month
 
 
 class ExportScreen(NgkosBaseScreen):
@@ -96,11 +96,15 @@ class ExportScreen(NgkosBaseScreen):
             return
 
         try:
-            items = (
-                self.service.list_month_transactions(self.ngkos.active_month)
-                if scope_val == "month"
-                else self.service.list_transactions()
-            )
+            if scope_val == "month":
+                first_day = start_of_month(self.ngkos.active_month)
+                items = self.service.list_transactions(
+                    date_from=first_day,
+                    date_to=end_of_month(first_day),
+                    include_children=True,
+                )
+            else:
+                items = self.service.list_transactions(include_children=True)
             _, written_path, _ = export_transactions(
                 items,
                 fmt=str(fmt_val),
