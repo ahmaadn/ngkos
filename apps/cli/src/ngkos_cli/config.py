@@ -47,6 +47,11 @@ ENV_DB_PATH: Final = "NGKOS_DB"
 DEFAULT_DB_NAME: Final = "ngkos.db"
 DB_SCHEMA_VERSION: Final = 4
 DB_LOCAL: Final = False
+ENV_BACKUP_DIR: Final = "NGKOS_BACKUP_DIR"
+ENV_AUTO_BACKUP: Final = "NGKOS_AUTO_BACKUP"
+DEFAULT_BACKUP_DIR_NAME: Final = "backups"
+DEFAULT_AUTO_BACKUP_INTERVAL_HOURS: Final = 24
+DEFAULT_AUTO_BACKUP_KEEP_COUNT: Final = 10
 
 _IS_COMPILED: Final[bool] = "__compiled__" in globals()
 _PACKAGE_DIR: Final[Path] = Path(__file__).resolve().parent
@@ -110,6 +115,7 @@ CMD_ACCOUNT: Final = "akun"
 CMD_CATEGORY: Final = "kategori"
 CMD_EXPORT: Final = "export"
 CMD_RESET: Final = "reset"
+CMD_BACKUP: Final = "backup"
 CMD_TUI: Final = "tui"
 CMD_LOCATION: Final = "lokasi"
 
@@ -126,6 +132,7 @@ DEFAULT_COMMAND_ALIASES: Final[dict[str, tuple[str, ...]]] = {
     CMD_ACCOUNT: ("account",),
     CMD_CATEGORY: ("category",),
     CMD_EXPORT: ("ekspor",),
+    CMD_BACKUP: ("cadangan",),
     CMD_LOCATION: ("location",),
 }
 

@@ -32,6 +32,7 @@ from ngkos_cli.domain.models import (
     Transaction,
 )
 from ngkos_cli.services.accounts import AccountService
+from ngkos_cli.services.backup import BackupService
 from ngkos_cli.services.budgets import BudgetService
 from ngkos_cli.services.ledger import LedgerService
 from ngkos_cli.services.plans import PlanService
@@ -60,6 +61,7 @@ class ServiceNgkos:
         self.ledger = LedgerService(repo, self.resolver, self.today)
         self.plans = PlanService(repo, self.resolver, self.ledger, self.today)
         self.tracks = TrackService(repo, self.resolver, self.today)
+        self.backups = BackupService(repo)
 
     @staticmethod
     def resolve_db_path(db_path: Path | str | None = None) -> Path:
@@ -71,9 +73,14 @@ class ServiceNgkos:
         cls,
         db_path: Path | str | None = None,
         time: Callable[[], date] = date.today,
+        *,
+        auto_backup: bool = True,
     ) -> ServiceNgkos:
         """Create a service instance backed by a resolved SQLite repository."""
-        return cls(SqliteRepository(db_path), time=time)
+        service = cls(SqliteRepository(db_path), time=time)
+        if auto_backup:
+            service.backups.run_auto_backup_if_due()
+        return service
 
     @property
     def db_path(self) -> Path:

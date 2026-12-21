@@ -43,6 +43,18 @@ class TransactionRepository(Protocol):
         """Delete all records across all tables without re-seeding."""
         ...
 
+    def backup_to(self, target_path: Path) -> Path:
+        """Write a consistent backup copy of the database to ``target_path``."""
+        ...
+
+    def restore_from(self, source_path: Path) -> None:
+        """Validate and restore database contents from ``source_path``."""
+        ...
+
+    def has_user_data(self) -> bool:
+        """Return whether the database contains any user-created records."""
+        ...
+
     # Accounts
     def list_accounts(self, active_only: bool = True) -> list[Account]: ...
 

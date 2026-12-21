@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
 from typing import Literal
 
 type TransactionType = Literal["income", "expense", "transfer"]
@@ -13,6 +14,7 @@ type PlanStatus = Literal["planned", "bought", "skipped"]
 type PlanPriority = Literal["low", "medium", "high"]
 type TrackPeriod = Literal["12h", "24h", "7d", "30d", "month", "3m", "year", "all"]
 type TrackCategoryMode = Literal["expense", "income", "mixed", "empty"]
+type BackupKind = Literal["auto", "manual", "migration"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -399,3 +401,14 @@ class TrackDetail:
     average_amount: int
     average_label: str
     transactions: tuple[Transaction, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class BackupRecord:
+    """Metadata describing a SQLite backup file."""
+
+    path: Path
+    filename: str
+    kind: BackupKind
+    created_at: datetime
+    size_bytes: int
