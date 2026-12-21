@@ -14,7 +14,7 @@ from ngkos_cli.domain.models import (
     Transaction,
     TransactionFilter,
 )
-from ngkos_cli.exceptions import InvalidInputError
+from ngkos_cli.exceptions import InvalidInputError, ParentAmountExceededError
 from ngkos_cli.services.resolvers import EntityResolver
 from ngkos_cli.storage.base import TransactionRepository
 from ngkos_cli.utils.dates import (
@@ -22,6 +22,7 @@ from ngkos_cli.utils.dates import (
     format_month_key,
     start_of_month,
 )
+from ngkos_cli.utils.formatting import format_rupiah
 
 __all__ = ("LedgerService",)
 
@@ -50,13 +51,83 @@ class LedgerService:
         to_account: str | int | None = None,
         category: str | int | None = None,
         recurring_bill_id: int | None = None,
+        parent_transaction_id: int | None = None,
+        raise_parent: bool = False,
     ) -> Transaction:
-        """Validate and persist a new income, expense, or transfer transaction."""
+        """Validate and persist a new income, expense, transfer, or detail transaction.
+
+        When ``parent_transaction_id`` is provided, creates an expense detail row
+        locked to the parent's account and date. If total child amounts exceed the
+        parent amount and ``raise_parent`` is False, raises
+        ``ParentAmountExceededError``.
+        """
         cleaned_note = note.strip()
         if not cleaned_note:
             raise InvalidInputError("Catatan transaksi wajib diisi.")
 
         parsed_amount = parse_amount(amount)
+
+        if parent_transaction_id is not None:
+            if tx_type != "expense":
+                raise InvalidInputError(
+                    "Hanya transaksi pengeluaran yang dapat menjadi detail transaksi."
+                )
+            if to_account is not None and str(to_account).strip():
+                raise InvalidInputError("Opsi akun tujuan hanya berlaku untuk transaksi transfer.")
+            if recurring_bill_id is not None:
+                raise InvalidInputError("Transaksi detail tidak boleh terhubung ke tagihan rutin.")
+            if category is None or not str(category).strip():
+                raise InvalidInputError("Kategori wajib diisi.")
+
+            parent = self._repo.get_transaction(parent_transaction_id)
+            if parent.type != "expense":
+                raise InvalidInputError("Transaksi induk harus bertipe pengeluaran.")
+            if parent.parent_transaction_id is not None:
+                raise InvalidInputError(
+                    "Detail transaksi tidak dapat memiliki sub-detail (maksimal 1 level)."
+                )
+
+            if account is not None and str(account).strip():
+                requested_account = self._resolver.resolve_account(account, active_only=False)
+                if requested_account.id != parent.account_id:
+                    raise InvalidInputError(
+                        "Akun detail harus mengikuti transaksi induk. "
+                        "Ubah akun pada transaksi induk jika diperlukan."
+                    )
+
+            if isinstance(transaction_date, date):
+                if transaction_date != parent.transaction_date:
+                    raise InvalidInputError(
+                        "Tanggal detail harus mengikuti transaksi induk. "
+                        "Ubah tanggal pada transaksi induk jika diperlukan."
+                    )
+            elif str(transaction_date).strip():
+                requested_date = parse_date(transaction_date, self._today())
+                if requested_date != parent.transaction_date:
+                    raise InvalidInputError(
+                        "Tanggal detail harus mengikuti transaksi induk. "
+                        "Ubah tanggal pada transaksi induk jika diperlukan."
+                    )
+
+            resolved_cat = self._resolver.resolve_category(category, "expense", active_only=True)
+            payload = NewTransaction(
+                type="expense",
+                amount=parsed_amount,
+                account_id=parent.account_id,
+                to_account_id=None,
+                category_id=resolved_cat.id,
+                recurring_bill_id=None,
+                parent_transaction_id=parent.id,
+                note=cleaned_note,
+                transaction_date=parent.transaction_date,
+            )
+            new_allocated = parent.allocated_amount + parsed_amount
+            if new_allocated > parent.amount:
+                if not raise_parent:
+                    raise ParentAmountExceededError(parent.id, parent.amount, new_allocated)
+                return self._repo.create_detail_and_raise_parent(payload, new_allocated)
+            return self._repo.create_transaction(payload)
+
         parsed_date = parse_date(transaction_date, self._today())
         source_account = self._resolver.resolve_account(account, active_only=True)
 
@@ -103,14 +174,66 @@ class LedgerService:
         category: str | int | None = None,
         account: str | int | None = None,
         to_account: str | int | None = None,
+        raise_parent: bool = False,
     ) -> Transaction:
-        """Partially update an existing transaction while enforcing schema invariants."""
+        """Partially update an existing transaction while enforcing schema invariants.
+
+        Editing a parent expense automatically syncs account and date changes to
+        all child detail rows and rejects lowering the amount below the sum of
+        existing details. Editing a child detail keeps account and date locked to
+        the parent and raises ``ParentAmountExceededError`` on over-allocation
+        unless ``raise_parent`` is True.
+        """
         existing = self._repo.get_transaction(transaction_id)
 
         new_amount = existing.amount if amount is None else parse_amount(amount)
         new_note = existing.note if note is None else note.strip()
         if not new_note:
             raise InvalidInputError("Catatan transaksi tidak boleh kosong.")
+
+        if existing.parent_transaction_id is not None:
+            if to_account is not None:
+                raise InvalidInputError("Opsi akun tujuan hanya berlaku untuk transaksi transfer.")
+            if account is not None:
+                requested_account = self._resolver.resolve_account(account, active_only=False)
+                if requested_account.id != existing.account_id:
+                    raise InvalidInputError(
+                        "Akun detail terkunci mengikuti transaksi induk. "
+                        "Ubah akun pada transaksi induk."
+                    )
+            if transaction_date is not None:
+                requested_date = parse_date(transaction_date, self._today())
+                if requested_date != existing.transaction_date:
+                    raise InvalidInputError(
+                        "Tanggal detail terkunci mengikuti transaksi induk. "
+                        "Ubah tanggal pada transaksi induk."
+                    )
+
+            new_category_id = (
+                existing.category_id
+                if category is None
+                else self._resolver.resolve_category(category, "expense", active_only=True).id
+            )
+            parent = self._repo.get_transaction(existing.parent_transaction_id)
+            payload = NewTransaction(
+                type="expense",
+                amount=new_amount,
+                account_id=parent.account_id,
+                to_account_id=None,
+                category_id=new_category_id,
+                recurring_bill_id=None,
+                parent_transaction_id=parent.id,
+                note=new_note,
+                transaction_date=parent.transaction_date,
+            )
+            new_allocated = (parent.allocated_amount - existing.amount) + new_amount
+            if new_allocated > parent.amount:
+                if not raise_parent:
+                    raise ParentAmountExceededError(parent.id, parent.amount, new_allocated)
+                return self._repo.update_detail_and_raise_parent(
+                    transaction_id, payload, parent.id, new_allocated
+                )
+            return self._repo.update_transaction(transaction_id, payload)
 
         new_date = (
             existing.transaction_date
@@ -144,6 +267,12 @@ class LedgerService:
                 else self._resolver.resolve_category(category, existing.type, active_only=True).id
             )
 
+        if existing.has_details and new_amount < existing.allocated_amount:
+            raise InvalidInputError(
+                "Nominal induk tidak boleh lebih kecil dari total detail saat ini "
+                f"({format_rupiah(existing.allocated_amount)})."
+            )
+
         payload = NewTransaction(
             type=existing.type,
             amount=new_amount,
@@ -154,6 +283,10 @@ class LedgerService:
             note=new_note,
             transaction_date=new_date,
         )
+        if existing.has_details and (
+            new_account_id != existing.account_id or new_date != existing.transaction_date
+        ):
+            return self._repo.update_parent_with_sync(transaction_id, payload)
         return self._repo.update_transaction(transaction_id, payload)
 
     def delete_transaction(self, transaction_id: int) -> Transaction:
@@ -163,6 +296,15 @@ class LedgerService:
     def get_transaction(self, transaction_id: int) -> Transaction:
         """Fetch a single transaction by ID."""
         return self._repo.get_transaction(transaction_id)
+
+    def list_transaction_children(self, parent_id: int) -> list[Transaction]:
+        """Return child detail transactions belonging to a top-level expense."""
+        parent = self._repo.get_transaction(parent_id)
+        if parent.parent_transaction_id is not None:
+            raise InvalidInputError(f"Transaksi #{parent_id} adalah detail, bukan transaksi induk.")
+        if parent.type != "expense":
+            raise InvalidInputError("Detail transaksi hanya tersedia untuk transaksi pengeluaran.")
+        return self._repo.list_transaction_children(parent_id)
 
     def list_transactions(
         self,
@@ -174,6 +316,8 @@ class LedgerService:
         category: str | None = None,
         account: str | None = None,
         transaction_type: TransactionType | None = None,
+        include_children: bool = False,
+        parent_transaction_id: int | None = None,
     ) -> list[Transaction]:
         """Filter transactions with flexible text/date/category/account criteria."""
         today = self._today()
@@ -215,11 +359,13 @@ class LedgerService:
                 category_ids=category_ids,
                 account_id=account_id,
                 transaction_type=transaction_type,
+                include_children=include_children,
+                parent_transaction_id=parent_transaction_id,
             )
         )
 
     def list_month_transactions(self, month: date | str | None = None) -> list[Transaction]:
-        """List all transactions for the specified month (defaults to current month)."""
+        """List all top-level transactions for the specified month (defaults to current month)."""
         target_month = parse_month(month, self._today())
         return self._repo.list_transactions_by_month(target_month)
 
@@ -229,7 +375,7 @@ class LedgerService:
         first_day = start_of_month(target_month)
         month_key = format_month_key(first_day)
 
-        transactions = self._repo.list_transactions_by_month(first_day)
+        transactions = self._repo.list_effective_transactions_by_month(first_day)
         opening_balance = self._repo.balance_before(first_day)
         account_balances = tuple(self._repo.list_account_balances(active_only=True))
         budget_statuses = tuple(self._repo.list_budget_status(month_key))

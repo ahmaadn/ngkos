@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import click
+from rich.panel import Panel
 
 from ngkos_cli import config
 from ngkos_cli.cli.context import (
@@ -10,9 +11,10 @@ from ngkos_cli.cli.context import (
     console,
     emit_json,
     execute,
+    fail,
     get_state,
 )
-from ngkos_cli.cli.parser import parse_month
+from ngkos_cli.cli.parser import parse_date, parse_month
 from ngkos_cli.cli.prompts import (
     announce_missing_fields,
     print_saved_transaction,
@@ -27,10 +29,12 @@ from ngkos_cli.cli.render import (
     render_budgets_table,
     render_category_breakdown,
     render_monthly_summary,
+    render_transaction_children_table,
+    render_transaction_detail,
     render_transactions_table,
 )
 from ngkos_cli.config import CategoryType, TransactionType
-from ngkos_cli.exceptions import InvalidInputError
+from ngkos_cli.exceptions import InvalidInputError, ParentAmountExceededError
 from ngkos_cli.services.export import (
     serialize_account_balance,
     serialize_monthly_summary,
@@ -50,11 +54,37 @@ def _handle_income_or_expense(
     tx_date: str | None,
     category: str | None,
     account: str | None,
+    *,
+    parent_id: int | None = None,
+    raise_parent: bool = False,
 ) -> None:
     state = get_state(ctx)
 
     def run() -> None:
         service = state.get_service()
+        if parent_id is not None:
+            parent = service.get_transaction(parent_id)
+            if parent.type != "expense":
+                raise InvalidInputError("Transaksi induk harus bertipe pengeluaran.")
+            if parent.parent_transaction_id is not None:
+                raise InvalidInputError(
+                    "Detail transaksi tidak dapat memiliki sub-detail (maksimal 1 level)."
+                )
+            if account is not None and account.strip():
+                requested_account = service.resolve_account(account, active_only=False)
+                if requested_account.id != parent.account_id:
+                    raise InvalidInputError(
+                        "Akun detail harus mengikuti transaksi induk. "
+                        "Ubah akun pada transaksi induk jika diperlukan."
+                    )
+            if tx_date is not None and tx_date.strip():
+                requested_date = parse_date(tx_date, service.today())
+                if requested_date != parent.transaction_date:
+                    raise InvalidInputError(
+                        "Tanggal detail harus mengikuti transaksi induk. "
+                        "Ubah tanggal pada transaksi induk jika diperlukan."
+                    )
+
         missing: list[str] = []
         if amount is None or not amount.strip():
             missing.append("nominal")
@@ -62,7 +92,7 @@ def _handle_income_or_expense(
             missing.append("kategori")
         if note is None or not note.strip():
             missing.append("catatan")
-        if tx_date is None:
+        if parent_id is None and tx_date is None:
             missing.append("tanggal")
 
         announce_missing_fields(missing, state)
@@ -70,16 +100,45 @@ def _handle_income_or_expense(
         resolved_amount = prompt_amount_if_missing(amount)
         resolved_category = prompt_category_if_missing(service, category, tx_type)
         resolved_note = prompt_note_if_missing(note)
-        resolved_date = prompt_date_if_missing(service, tx_date)
-
-        tx = service.record_transaction(
-            tx_type,
-            resolved_amount,
-            resolved_note,
-            resolved_date,
-            account=account,
-            category=resolved_category,
+        resolved_date = (
+            ""
+            if parent_id is not None and tx_date is None
+            else (prompt_date_if_missing(service, tx_date))
         )
+
+        try:
+            tx = service.record_transaction(
+                tx_type,
+                resolved_amount,
+                resolved_note,
+                resolved_date,
+                account=account,
+                category=resolved_category,
+                parent_transaction_id=parent_id,
+                raise_parent=raise_parent,
+            )
+        except ParentAmountExceededError as err:
+            if state.json_output:
+                fail(f"{err} Gunakan flag --raise-parent untuk menaikkan nominal induk.", state)
+            con = console()
+            con.print(f"[yellow][!][/yellow] {err}")
+            if not click.confirm(
+                f"Naikkan nominal induk #{err.parent_id} ke "
+                f"{format_rupiah(err.new_allocated_amount)}?",
+                default=False,
+            ):
+                con.print("[dim]Dibatalkan.[/dim]")
+                return
+            tx = service.record_transaction(
+                tx_type,
+                resolved_amount,
+                resolved_note,
+                resolved_date,
+                account=account,
+                category=resolved_category,
+                parent_transaction_id=parent_id,
+                raise_parent=True,
+            )
         print_saved_transaction(tx, service, state)
 
     execute(state, run)
@@ -107,6 +166,19 @@ def _handle_income_or_expense(
     default=None,
     help="Nama atau ID akun (default: Tunai).",
 )
+@click.option(
+    "--parent",
+    "parent_id",
+    type=int,
+    default=None,
+    help="ID transaksi pengeluaran induk untuk menambah rincian detail.",
+)
+@click.option(
+    "--raise-parent",
+    is_flag=True,
+    default=False,
+    help="Otomatis naikkan nominal induk jika total detail melebihi induk.",
+)
 @click.pass_context
 def cmd_out(
     ctx: click.Context,
@@ -115,9 +187,21 @@ def cmd_out(
     tx_date: str | None,
     category: str | None,
     account: str | None,
+    parent_id: int | None,
+    raise_parent: bool,
 ) -> None:
     """Catat transaksi pengeluaran."""
-    _handle_income_or_expense(ctx, "expense", amount, note, tx_date, category, account)
+    _handle_income_or_expense(
+        ctx,
+        "expense",
+        amount,
+        note,
+        tx_date,
+        category,
+        account,
+        parent_id=parent_id,
+        raise_parent=raise_parent,
+    )
 
 
 @click.command(name=config.CMD_IN)
@@ -236,6 +320,20 @@ def cmd_tf(
     default=None,
     help="Filter tipe (income/expense/transfer).",
 )
+@click.option(
+    "--all",
+    "include_all",
+    is_flag=True,
+    default=False,
+    help="Tampilkan transaksi induk sekaligus seluruh detail.",
+)
+@click.option(
+    "--parent",
+    "parent_id",
+    type=int,
+    default=None,
+    help="Tampilkan hanya detail milik ID transaksi induk tertentu.",
+)
 @click.pass_context
 def cmd_log(
     ctx: click.Context,
@@ -246,12 +344,26 @@ def cmd_log(
     category: str | None,
     account: str | None,
     tx_type: TransactionType | None,
+    include_all: bool,
+    parent_id: int | None,
 ) -> None:
     """Tampilkan riwayat transaksi dengan filter opsional."""
     state = get_state(ctx)
 
     def run() -> None:
+        if include_all and parent_id is not None:
+            raise InvalidInputError("Gunakan --all atau --parent secara terpisah.")
         service = state.get_service()
+        if parent_id is not None:
+            parent = service.get_transaction(parent_id)
+            if parent.parent_transaction_id is not None:
+                raise InvalidInputError(
+                    f"Transaksi #{parent_id} adalah detail, bukan transaksi induk."
+                )
+            if parent.type != "expense":
+                raise InvalidInputError(
+                    "Detail transaksi hanya tersedia untuk transaksi pengeluaran."
+                )
         items = service.list_transactions(
             limit=limit,
             date_from=date_from,
@@ -260,6 +372,8 @@ def cmd_log(
             category=category,
             account=account,
             transaction_type=tx_type,
+            include_children=include_all,
+            parent_transaction_id=parent_id,
         )
         if state.json_output:
             emit_json([serialize_transaction(item) for item in items])
@@ -267,7 +381,50 @@ def cmd_log(
         if not items:
             console().print("[dim]Belum ada transaksi yang cocok.[/dim]")
             return
-        console().print(render_transactions_table(items, f"Riwayat Transaksi ({len(items)})"))
+        title = (
+            f"Detail Transaksi #{parent_id} ({len(items)})"
+            if parent_id is not None
+            else f"Riwayat Transaksi ({len(items)})"
+        )
+        console().print(render_transactions_table(items, title))
+
+    execute(state, run)
+
+
+@click.command(name=config.CMD_DETAIL)
+@click.argument("transaction_id", type=int)
+@click.pass_context
+def cmd_detail(ctx: click.Context, transaction_id: int) -> None:
+    """Tampilkan ringkasan transaksi induk dan daftar detail rinciannya."""
+    state = get_state(ctx)
+
+    def run() -> None:
+        service = state.get_service()
+        parent = service.get_transaction(transaction_id)
+        children = service.list_transaction_children(transaction_id)
+        if state.json_output:
+            emit_json(
+                {
+                    "parent": serialize_transaction(parent),
+                    "children": [serialize_transaction(child) for child in children],
+                    "allocated_amount": parent.allocated_amount,
+                    "unallocated_amount": parent.unallocated_amount,
+                }
+            )
+            return
+        con = console()
+        con.print(
+            Panel(
+                render_transaction_detail(parent),
+                title=f"[b]Detail Transaksi #{parent.id}[/b]",
+                border_style="cyan",
+                expand=False,
+            )
+        )
+        if children:
+            con.print(render_transaction_children_table(children))
+        else:
+            con.print("[dim]Belum ada rincian detail untuk transaksi ini.[/dim]")
 
     execute(state, run)
 
@@ -292,6 +449,12 @@ def cmd_log(
     default=None,
     help="Akun tujuan baru (khusus transfer).",
 )
+@click.option(
+    "--raise-parent",
+    is_flag=True,
+    default=False,
+    help="Otomatis naikkan nominal induk jika total detail melebihi induk.",
+)
 @click.pass_context
 def cmd_edit(
     ctx: click.Context,
@@ -302,6 +465,7 @@ def cmd_edit(
     category: str | None,
     account: str | None,
     to_account: str | None,
+    raise_parent: bool,
 ) -> None:
     """Perbarui data transaksi berdasarkan ID."""
     state = get_state(ctx)
@@ -312,15 +476,39 @@ def cmd_edit(
                 "Berikan minimal satu field untuk diubah (--amount, --note, -d, -c, -a, atau --to)."
             )
         service = state.get_service()
-        updated = service.update_transaction(
-            transaction_id,
-            amount=amount,
-            note=note,
-            transaction_date=tx_date,
-            category=category,
-            account=account,
-            to_account=to_account,
-        )
+        try:
+            updated = service.update_transaction(
+                transaction_id,
+                amount=amount,
+                note=note,
+                transaction_date=tx_date,
+                category=category,
+                account=account,
+                to_account=to_account,
+                raise_parent=raise_parent,
+            )
+        except ParentAmountExceededError as err:
+            if state.json_output:
+                fail(f"{err} Gunakan flag --raise-parent untuk menaikkan nominal induk.", state)
+            con = console()
+            con.print(f"[yellow][!][/yellow] {err}")
+            if not click.confirm(
+                f"Naikkan nominal induk #{err.parent_id} ke "
+                f"{format_rupiah(err.new_allocated_amount)}?",
+                default=False,
+            ):
+                con.print("[dim]Dibatalkan.[/dim]")
+                return
+            updated = service.update_transaction(
+                transaction_id,
+                amount=amount,
+                note=note,
+                transaction_date=tx_date,
+                category=category,
+                account=account,
+                to_account=to_account,
+                raise_parent=True,
+            )
         if state.json_output:
             emit_json({"transaction": serialize_transaction(updated)})
             return
@@ -348,9 +536,14 @@ def cmd_rm(
     def run() -> None:
         service = state.get_service()
         existing = service.get_transaction(transaction_id)
+        child_warning = (
+            f" (memiliki {existing.detail_count} transaksi detail yang juga akan ikut terhapus)"
+            if existing.has_details
+            else ""
+        )
         confirmed = confirm_destructive(
             f"Hapus transaksi #{existing.id} ({existing.transaction_date.isoformat()} "
-            f'{format_rupiah(existing.amount)} - "{existing.note}")?',
+            f'{format_rupiah(existing.amount)} - "{existing.note}"){child_warning}?',
             force=force,
             state=state,
         )
@@ -423,6 +616,7 @@ def register_transaction_commands(root: click.Group) -> None:
     root.add_command(cmd_in)
     root.add_command(cmd_tf)
     root.add_command(cmd_log)
+    root.add_command(cmd_detail)
     root.add_command(cmd_edit)
     root.add_command(cmd_rm)
     root.add_command(cmd_balance)

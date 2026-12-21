@@ -164,8 +164,10 @@ class ServiceNgkos:
         to_account: str | int | None = None,
         category: str | int | None = None,
         recurring_bill_id: int | None = None,
+        parent_transaction_id: int | None = None,
+        raise_parent: bool = False,
     ) -> Transaction:
-        """Validate and persist a new income, expense, or transfer transaction."""
+        """Validate and persist a new income, expense, transfer, or detail transaction."""
         return self.ledger.record_transaction(
             tx_type,
             amount,
@@ -175,6 +177,8 @@ class ServiceNgkos:
             to_account=to_account,
             category=category,
             recurring_bill_id=recurring_bill_id,
+            parent_transaction_id=parent_transaction_id,
+            raise_parent=raise_parent,
         )
 
     def update_transaction(
@@ -187,6 +191,7 @@ class ServiceNgkos:
         category: str | int | None = None,
         account: str | int | None = None,
         to_account: str | int | None = None,
+        raise_parent: bool = False,
     ) -> Transaction:
         """Partially update an existing transaction while enforcing schema invariants."""
         return self.ledger.update_transaction(
@@ -197,6 +202,7 @@ class ServiceNgkos:
             category=category,
             account=account,
             to_account=to_account,
+            raise_parent=raise_parent,
         )
 
     def delete_transaction(self, transaction_id: int) -> Transaction:
@@ -206,6 +212,10 @@ class ServiceNgkos:
     def get_transaction(self, transaction_id: int) -> Transaction:
         """Fetch a single transaction by ID."""
         return self.ledger.get_transaction(transaction_id)
+
+    def list_transaction_children(self, parent_id: int) -> list[Transaction]:
+        """Return child detail transactions belonging to a top-level expense."""
+        return self.ledger.list_transaction_children(parent_id)
 
     def list_transactions(
         self,
@@ -217,6 +227,8 @@ class ServiceNgkos:
         category: str | None = None,
         account: str | None = None,
         transaction_type: TransactionType | None = None,
+        include_children: bool = False,
+        parent_transaction_id: int | None = None,
     ) -> list[Transaction]:
         """Filter transactions with flexible text/date/category/account criteria."""
         return self.ledger.list_transactions(
@@ -227,6 +239,8 @@ class ServiceNgkos:
             category=category,
             account=account,
             transaction_type=transaction_type,
+            include_children=include_children,
+            parent_transaction_id=parent_transaction_id,
         )
 
     def list_month_transactions(self, month: date | str | None = None) -> list[Transaction]:

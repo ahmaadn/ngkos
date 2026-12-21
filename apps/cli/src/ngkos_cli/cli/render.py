@@ -107,6 +107,23 @@ def build_transaction_cells(
         category_label = "Transfer"
         account_label = f"{tx.account_name} -> {tx.to_account_name or '?'}"
 
+    note_text = Text()
+    if tx.parent_transaction_id is not None:
+        note_text.append("↳ ", style="dim")
+    note_text.append(tx.note, style="dim")
+    if tx.is_remainder:
+        note_text.append(" (sisa)", style="dim")
+    elif tx.has_details:
+        if tx.unallocated_amount > 0:
+            note_text.append(
+                f" [{tx.detail_count} detail · sisa {format_rupiah(tx.unallocated_amount)}]",
+                style="dim",
+            )
+        else:
+            note_text.append(f" [{tx.detail_count} detail]", style="dim")
+    if tx.matched_child_note:
+        note_text.append(f"  ↳ {tx.matched_child_note}", style="dim")
+
     return (
         Text(format_date(tx.transaction_date)),
         Text(account_label),
@@ -116,8 +133,74 @@ def build_transaction_cells(
             style=amount_style,
             justify="right",
         ),
-        Text(tx.note, style="dim"),
+        note_text,
     )
+
+
+def render_transaction_detail(
+    parent: Transaction,
+    *,
+    success_color: str = "green",
+    warning_color: str = "yellow",
+    error_color: str = "red",
+    muted_color: str = "dim",
+) -> Table:
+    """Render key-value summary grid and allocation progress for a parent expense."""
+    grid = Table.grid(padding=(0, 3))
+    grid.add_column(style="bold")
+    grid.add_column()
+
+    remaining = parent.unallocated_amount
+    grid.add_row("Transaksi", f"#{parent.id} · {format_date(parent.transaction_date)}")
+    grid.add_row("Akun", parent.account_name)
+    grid.add_row("Kategori induk", parent.category_name or "-")
+    grid.add_row("Catatan", parent.note)
+    grid.add_row("Nominal induk", Text(format_rupiah(parent.amount), style=f"bold {error_color}"))
+    grid.add_row(
+        "Sudah dirinci",
+        Text(
+            f"{format_rupiah(parent.allocated_amount)} ({parent.detail_count} detail)",
+            style=muted_color if parent.allocated_amount == 0 else "",
+        ),
+    )
+    rem_style = f"bold {warning_color}" if remaining > 0 else f"bold {success_color}"
+    rem_label = f"{format_rupiah(remaining)} (di {parent.category_name or 'induk'})"
+    if remaining == 0 and parent.has_details:
+        rem_label = f"{format_rupiah(0)} (lunas dirinci)"
+    grid.add_row("Sisa", Text(rem_label, style=rem_style))
+
+    ratio = min(1.0, parent.allocated_amount / parent.amount) if parent.amount > 0 else 0.0
+    bar_width = 16
+    filled = round(ratio * bar_width)
+    bar_color = success_color if remaining == 0 and parent.has_details else warning_color
+    bar_text = Text()
+    bar_text.append("█" * filled, style=bar_color)
+    bar_text.append("░" * (bar_width - filled), style=muted_color)
+    bar_text.append(f" {ratio:.0%} dirinci", style=muted_color)
+    grid.add_row("Alokasi", bar_text)
+    return grid
+
+
+def render_transaction_children_table(
+    children: Sequence[Transaction],
+    title: str = "Rincian Detail",
+    *,
+    expense_style: str = "red",
+) -> Table:
+    """Render child detail rows belonging to a parent expense transaction."""
+    table = Table(title=title, expand=True, header_style="bold cyan")
+    table.add_column("#", justify="right", style="dim")
+    table.add_column("Kategori")
+    table.add_column("Nominal", justify="right")
+    table.add_column("Catatan", overflow="fold")
+    for child in children:
+        table.add_row(
+            str(child.id),
+            Text(child.category_name or "-"),
+            Text(format_signed_rupiah(child.amount, child.type), style=expense_style),
+            Text(child.note, style="dim"),
+        )
+    return table
 
 
 def render_transactions_table(transactions: Sequence[Transaction], title: str) -> Table:

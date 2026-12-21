@@ -8,7 +8,9 @@ import click
 
 from ngkos_cli import config
 from ngkos_cli.cli.context import console, emit_json, execute, get_state
+from ngkos_cli.cli.parser import parse_month
 from ngkos_cli.exceptions import InvalidInputError
+from ngkos_cli.utils.dates import end_of_month, start_of_month
 
 __all__ = ("cmd_export",)
 
@@ -66,11 +68,15 @@ def cmd_export(
             raise InvalidInputError("Gunakan --month atau kombinasi --from/--to secara terpisah.")
 
         if month is not None:
-            items = service.list_month_transactions(month)
-            if limit is not None:
-                if limit <= 0:
-                    raise InvalidInputError("Limit harus lebih dari 0.")
-                items = items[:limit]
+            if limit is not None and limit <= 0:
+                raise InvalidInputError("Limit harus lebih dari 0.")
+            first_day = start_of_month(parse_month(month, service.today()))
+            items = service.list_transactions(
+                limit=limit,
+                date_from=first_day,
+                date_to=end_of_month(first_day),
+                include_children=True,
+            )
         else:
             items = service.list_transactions(
                 limit=limit,
@@ -79,6 +85,7 @@ def cmd_export(
                 search=search,
                 category=category,
                 account=account,
+                include_children=True,
             )
 
         resolved_fmt, written_path, _ = export_transactions(

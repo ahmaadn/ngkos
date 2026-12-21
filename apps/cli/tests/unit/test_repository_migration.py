@@ -212,29 +212,175 @@ def test_v2_plans_migration_from_v1_and_constraints(tmp_path: Path) -> None:
         upgraded.close()
 
 
-def test_incremental_migration_v3_to_v4(tmp_path: Path) -> None:
+def test_v4_parent_child_migration_from_v3_preserves_data_and_triggers(tmp_path: Path) -> None:
+    db_path = tmp_path / "upgrade_v4.db"
+    with closing(sqlite3.connect(db_path)) as conn:
+        conn.executescript(str(schema.MIGRATIONS[1]))
+        conn.executescript(schema.SEED_SQL)
+        conn.executescript(str(schema.MIGRATIONS[2]))
+        conn.executescript(str(schema.MIGRATIONS[3]))
+        conn.execute("PRAGMA user_version = 3;")
+
+        ewallet_id = conn.execute("SELECT id FROM accounts WHERE name = 'E-Wallet'").fetchone()[0]
+        harian_id = conn.execute(
+            "SELECT id FROM categories WHERE name = 'Kebutuhan Harian' AND type = 'expense'"
+        ).fetchone()[0]
+        makan_id = conn.execute(
+            "SELECT id FROM categories WHERE name = 'Makan & Minum' AND type = 'expense'"
+        ).fetchone()[0]
+        gaji_id = conn.execute(
+            "SELECT id FROM categories WHERE name = 'Gaji / Freelance' AND type = 'income'"
+        ).fetchone()[0]
+
+        conn.execute(
+            "INSERT INTO transactions (type, amount, account_id, category_id, note, "
+            "transaction_date) VALUES ('expense', 100000, ?, ?, 'Superindo', '2026-11-10')",
+            (ewallet_id, harian_id),
+        )
+        parent_tx_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.execute(
+            "INSERT INTO transactions (type, amount, account_id, category_id, note, "
+            "transaction_date) VALUES ('income', 500000, ?, ?, 'Bonus', '2026-11-01')",
+            (ewallet_id, gaji_id),
+        )
+        income_tx_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.execute(
+            "INSERT INTO recurring_bills (name, amount, category_id, due_day) "
+            "VALUES ('Internet', 100000, ?, 10)",
+            (harian_id,),
+        )
+        bill_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+        conn.execute(
+            "INSERT INTO plans (name, min_budget, actual_price, status, transaction_id, "
+            "purchased_at) VALUES ('Belanja Bulanan', 100000, 100000, 'bought', ?, '2026-11-10')",
+            (parent_tx_id,),
+        )
+        conn.commit()
+
+    upgraded = SqliteRepository(db_path)
+    try:
+        backups = list(tmp_path.glob("upgrade_v4.v3_*.bak"))
+        assert len(backups) == 1
+
+        with upgraded.connection(foreign_keys=True) as conn:
+            assert conn.execute("PRAGMA user_version;").fetchone()[0] == 4
+            assert conn.execute("PRAGMA foreign_key_check;").fetchall() == []
+
+            plan_row = conn.execute(
+                "SELECT transaction_id FROM plans WHERE name = 'Belanja Bulanan'"
+            ).fetchone()
+            assert plan_row["transaction_id"] == parent_tx_id
+
+            balance_row = conn.execute(
+                "SELECT current_balance FROM v_account_balances WHERE id = ?",
+                (ewallet_id,),
+            ).fetchone()
+            assert balance_row["current_balance"] == 400_000
+
+            # Valid child insert
+            conn.execute(
+                "INSERT INTO transactions (type, amount, account_id, category_id, "
+                "parent_transaction_id, note, transaction_date) "
+                "VALUES ('expense', 72000, ?, ?, ?, 'Beras 5kg', '2026-11-10')",
+                (ewallet_id, makan_id, parent_tx_id),
+            )
+            child_tx_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+            # Self-parent rejected on update
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE transactions SET parent_transaction_id = ? WHERE id = ?",
+                    (child_tx_id, child_tx_id),
+                )
+
+            # Depth 2 (child of child) rejected on insert
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "INSERT INTO transactions (type, amount, account_id, category_id, "
+                    "parent_transaction_id, note, transaction_date) "
+                    "VALUES ('expense', 5000, ?, ?, ?, 'Sub item', '2026-11-10')",
+                    (ewallet_id, makan_id, child_tx_id),
+                )
+
+            # Non-expense child rejected
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "INSERT INTO transactions (type, amount, account_id, category_id, "
+                    "parent_transaction_id, note, transaction_date) "
+                    "VALUES ('income', 5000, ?, ?, ?, 'Cashback', '2026-11-10')",
+                    (ewallet_id, gaji_id, parent_tx_id),
+                )
+
+            # Income parent rejected
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "INSERT INTO transactions (type, amount, account_id, category_id, "
+                    "parent_transaction_id, note, transaction_date) "
+                    "VALUES ('expense', 5000, ?, ?, ?, 'Invalid parent', '2026-11-10')",
+                    (ewallet_id, makan_id, income_tx_id),
+                )
+
+            # Child referencing recurring bill rejected
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "INSERT INTO transactions (type, amount, account_id, category_id, "
+                    "recurring_bill_id, parent_transaction_id, note, transaction_date) "
+                    "VALUES ('expense', 10000, ?, ?, ?, ?, 'Bill child', '2026-11-10')",
+                    (ewallet_id, harian_id, bill_id, parent_tx_id),
+                )
+
+            # Parent with children cannot become non-expense or child
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE transactions SET type = 'income', category_id = ? WHERE id = ?",
+                    (gaji_id, parent_tx_id),
+                )
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "UPDATE transactions SET parent_transaction_id = ? WHERE id = ?",
+                    (income_tx_id, parent_tx_id),
+                )
+
+            # Zero double-counting after child insert
+            balance_after = conn.execute(
+                "SELECT current_balance FROM v_account_balances WHERE id = ?",
+                (ewallet_id,),
+            ).fetchone()
+            assert balance_after["current_balance"] == 400_000
+
+            # ON DELETE CASCADE removes child when parent is deleted
+            conn.execute("DELETE FROM transactions WHERE id = ?", (parent_tx_id,))
+            remaining = conn.execute(
+                "SELECT COUNT(*) FROM transactions WHERE id = ?", (child_tx_id,)
+            ).fetchone()[0]
+            assert remaining == 0
+    finally:
+        upgraded.close()
+
+
+def test_incremental_migration_v4_to_v5(tmp_path: Path) -> None:
     db_path = tmp_path / "upgrade.db"
     initial = SqliteRepository(db_path)
     initial.close()
 
     patched_migrations = {
         **schema.MIGRATIONS,
-        4: "ALTER TABLE accounts ADD COLUMN color TEXT NOT NULL DEFAULT '';",
+        5: "ALTER TABLE accounts ADD COLUMN color TEXT NOT NULL DEFAULT '';",
     }
     with (
-        patch.object(config, "DB_SCHEMA_VERSION", 4),
+        patch.object(config, "DB_SCHEMA_VERSION", 5),
         patch.object(schema, "MIGRATIONS", patched_migrations),
     ):
         upgraded = SqliteRepository(db_path)
         try:
-            backups = list(tmp_path.glob("upgrade.v3_*.bak"))
+            backups = list(tmp_path.glob("upgrade.v4_*.bak"))
             assert len(backups) == 1
             with upgraded.connection() as conn:
                 version = conn.execute("PRAGMA user_version;").fetchone()[0]
                 cols = {
                     row["name"] for row in conn.execute("PRAGMA table_info(accounts)").fetchall()
                 }
-                assert version == 4
+                assert version == 5
                 assert "color" in cols
         finally:
             upgraded.close()

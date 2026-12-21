@@ -70,7 +70,8 @@ class SqliteAccountStore:
                         ), 0) AS current_balance
                     FROM accounts a
                     LEFT JOIN transactions t
-                        ON a.id = t.account_id OR a.id = t.to_account_id
+                        ON t.parent_transaction_id IS NULL
+                        AND (a.id = t.account_id OR a.id = t.to_account_id)
                     GROUP BY a.id, a.name, a.type, a.initial_balance, a.is_active
                     ORDER BY a.is_active DESC, a.id ASC
                     """

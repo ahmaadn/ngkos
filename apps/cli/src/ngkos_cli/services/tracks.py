@@ -433,7 +433,9 @@ class TrackService:
         if period in ("12h", "24h"):
             now = self._current_datetime()
             win_start, win_end, prev_start, prev_end = track_hour_window(period, now)
-            all_cat_txs = self._repo.list_transactions(TransactionFilter(category_ids=category_ids))
+            all_cat_txs = self._repo.list_effective_transactions(
+                TransactionFilter(category_ids=category_ids)
+            )
             current_txs: list[Transaction] = []
             previous_txs: list[Transaction] = []
             for tx in all_cat_txs:
@@ -446,7 +448,7 @@ class TrackService:
                     previous_txs.append(tx)
             previous_headline = _sum_by_mode(previous_txs, mode)
         else:
-            current_txs = self._repo.list_transactions(
+            current_txs = self._repo.list_effective_transactions(
                 TransactionFilter(
                     date_from=date_from,
                     date_to=date_to,
@@ -454,7 +456,7 @@ class TrackService:
                 )
             )
             if prev_from is not None and prev_to is not None:
-                previous_txs = self._repo.list_transactions(
+                previous_txs = self._repo.list_effective_transactions(
                     TransactionFilter(
                         date_from=prev_from,
                         date_to=prev_to,

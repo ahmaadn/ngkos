@@ -88,6 +88,7 @@ class NewTransaction:
     to_account_id: int | None = None
     category_id: int | None = None
     recurring_bill_id: int | None = None
+    parent_transaction_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +110,11 @@ class Transaction:
     transaction_date: date
     created_at: str
     updated_at: str
+    parent_transaction_id: int | None = None
+    detail_count: int = 0
+    allocated_amount: int = 0
+    matched_child_note: str | None = None
+    is_remainder: bool = False
 
     @property
     def signed_amount(self) -> int:
@@ -118,6 +124,23 @@ class Transaction:
         if self.type == "expense":
             return -self.amount
         return 0
+
+    @property
+    def is_child(self) -> bool:
+        """Return True when this transaction is a detail row linked to a parent expense."""
+        return self.parent_transaction_id is not None
+
+    @property
+    def has_details(self) -> bool:
+        """Return True when this parent transaction has at least one child detail row."""
+        return self.detail_count > 0
+
+    @property
+    def unallocated_amount(self) -> int:
+        """Remaining parent amount not yet allocated to detail rows."""
+        if self.parent_transaction_id is not None:
+            return 0
+        return max(0, self.amount - self.allocated_amount)
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +154,8 @@ class TransactionFilter:
     category_ids: tuple[int, ...] = ()
     account_id: int | None = None
     transaction_type: TransactionType | None = None
+    include_children: bool = False
+    parent_transaction_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

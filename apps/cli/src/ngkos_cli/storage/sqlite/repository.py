@@ -134,9 +134,31 @@ class SqliteRepository:
         """Insert a new transaction record."""
         return self._transactions.create_transaction(data)
 
+    def create_detail_and_raise_parent(
+        self, data: NewTransaction, new_parent_amount: int
+    ) -> Transaction:
+        """Atomically raise parent expense amount and insert a new detail row."""
+        return self._transactions.create_detail_and_raise_parent(data, new_parent_amount)
+
     def update_transaction(self, transaction_id: int, data: NewTransaction) -> Transaction:
         """Update an existing transaction record."""
         return self._transactions.update_transaction(transaction_id, data)
+
+    def update_detail_and_raise_parent(
+        self,
+        transaction_id: int,
+        data: NewTransaction,
+        parent_id: int,
+        new_parent_amount: int,
+    ) -> Transaction:
+        """Atomically raise parent expense amount and update a child detail row."""
+        return self._transactions.update_detail_and_raise_parent(
+            transaction_id, data, parent_id, new_parent_amount
+        )
+
+    def update_parent_with_sync(self, transaction_id: int, data: NewTransaction) -> Transaction:
+        """Atomically update a parent transaction and sync account/date to all children."""
+        return self._transactions.update_parent_with_sync(transaction_id, data)
 
     def delete_transaction(self, transaction_id: int) -> Transaction:
         """Delete a transaction and return the deleted record."""
@@ -150,9 +172,23 @@ class SqliteRepository:
         """Query transactions with optional filters, ordered newest first."""
         return self._transactions.list_transactions(filters=filters)
 
+    def list_transaction_children(self, parent_id: int) -> list[Transaction]:
+        """List all child detail transactions belonging to `parent_id`, ordered oldest first."""
+        return self._transactions.list_transaction_children(parent_id)
+
     def list_transactions_by_month(self, month: date) -> list[Transaction]:
-        """List all transactions within the given calendar month, newest first."""
+        """List all top-level transactions within the given calendar month, newest first."""
         return self._transactions.list_transactions_by_month(month)
+
+    def list_effective_transactions(
+        self, filters: TransactionFilter | None = None
+    ) -> list[Transaction]:
+        """Query effective category-level rows (children + positive parent remainders)."""
+        return self._transactions.list_effective_transactions(filters=filters)
+
+    def list_effective_transactions_by_month(self, month: date) -> list[Transaction]:
+        """List all effective transactions within the given calendar month, newest first."""
+        return self._transactions.list_effective_transactions_by_month(month)
 
     def balance_before(self, target_date: date) -> int:
         """Compute cumulative balance across all accounts before `target_date`."""

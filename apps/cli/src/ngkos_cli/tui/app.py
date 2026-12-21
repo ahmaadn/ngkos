@@ -45,6 +45,8 @@ class NgkosApp(App[None]):
         tx_type: TransactionType,
         *,
         initial: Transaction | None = None,
+        parent: Transaction | None = None,
+        prefill_amount: int | None = None,
         on_saved: Callable[[], None] | None = None,
     ) -> None:
         """Open the transaction form screen and refresh caller state on save."""
@@ -55,13 +57,15 @@ class NgkosApp(App[None]):
             self.active_month = start_of_month(saved.transaction_date)
             if on_saved is not None:
                 on_saved()
+            is_detail = saved.parent_transaction_id is not None
             if initial is None:
                 label = saved.category_name or "Transfer"
-                self.notify(
-                    messages.NOTIFY_TX_SAVED.format(label=label, amount=format_rupiah(saved.amount))
-                )
+                template = messages.NOTIFY_DETAIL_SAVED if is_detail else messages.NOTIFY_TX_SAVED
+                self.notify(template.format(label=label, amount=format_rupiah(saved.amount)))
             else:
-                self.notify(messages.NOTIFY_TX_UPDATED)
+                self.notify(
+                    messages.NOTIFY_DETAIL_UPDATED if is_detail else messages.NOTIFY_TX_UPDATED
+                )
 
             if saved.type == "expense" and saved.category_id is not None:
                 budget_status = self._service.get_budget_alert(
@@ -88,9 +92,26 @@ class NgkosApp(App[None]):
         from ngkos_cli.tui.screens.transaction_form import TransactionFormScreen
 
         self.push_screen(
-            TransactionFormScreen(self._service, tx_type, initial),
+            TransactionFormScreen(
+                self._service,
+                tx_type,
+                initial,
+                parent=parent,
+                prefill_amount=prefill_amount,
+            ),
             handle_result,
         )
+
+    def open_transaction_detail(
+        self,
+        transaction_id: int,
+        *,
+        on_changed: Callable[[], None] | None = None,
+    ) -> None:
+        """Open the parent-child detail screen for an expense transaction."""
+        from ngkos_cli.tui.screens.transaction_detail import TransactionDetailScreen
+
+        self.push_screen(TransactionDetailScreen(transaction_id, on_changed=on_changed))
 
     def open_summary(self) -> None:
         """Open the monthly summary and account balance screen."""
