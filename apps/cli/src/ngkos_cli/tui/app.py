@@ -104,6 +104,12 @@ class NgkosApp(App[None]):
 
         self.push_screen(TransactionsScreen())
 
+    def open_tracks(self) -> None:
+        """Open the grouped transaction tracks analytics screen."""
+        from ngkos_cli.tui.screens.tracks.list_screen import TracksScreen
+
+        self.push_screen(TracksScreen())
+
     def open_budgets(self) -> None:
         """Open the monthly budget management screen."""
         from ngkos_cli.tui.screens.budgets import BudgetsScreen

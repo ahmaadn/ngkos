@@ -9,6 +9,7 @@ from ngkos_cli.cli.commands.categories import category_app
 from ngkos_cli.cli.commands.export import cmd_export
 from ngkos_cli.cli.commands.plans import plan_app
 from ngkos_cli.cli.commands.system import register_system_commands
+from ngkos_cli.cli.commands.tracks import track_app
 from ngkos_cli.cli.commands.transactions import register_transaction_commands
 
 
@@ -19,6 +20,7 @@ def register_commands(root: click.Group) -> None:
     root.add_command(budget_app)
     root.add_command(bill_app)
     root.add_command(plan_app)
+    root.add_command(track_app)
     root.add_command(account_app)
     root.add_command(category_app)
     root.add_command(cmd_export)

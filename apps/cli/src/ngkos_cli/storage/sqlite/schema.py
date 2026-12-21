@@ -326,6 +326,39 @@ MIGRATIONS: Final[dict[int, MigrationStep]] = {
     INSERT OR IGNORE INTO plan_groups (name, description, sort_order) VALUES
         ('Umum', 'Rencana pembelian umum', 0);
     """,
+    3: """
+    CREATE TABLE IF NOT EXISTS tracks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        description TEXT NOT NULL DEFAULT '',
+        sort_order INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+    );
+
+    CREATE TABLE IF NOT EXISTS track_categories (
+        track_id INTEGER NOT NULL,
+        category_id INTEGER NOT NULL,
+        PRIMARY KEY (track_id, category_id),
+        FOREIGN KEY (track_id) REFERENCES tracks(id) ON DELETE CASCADE,
+        FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_tracks_sort
+        ON tracks(sort_order, name);
+    CREATE INDEX IF NOT EXISTS idx_track_categories_category
+        ON track_categories(category_id);
+
+    CREATE TRIGGER IF NOT EXISTS trg_tracks_updated_at
+    AFTER UPDATE ON tracks
+    FOR EACH ROW
+    WHEN NEW.updated_at = OLD.updated_at
+    BEGIN
+        UPDATE tracks
+        SET updated_at = datetime('now', 'localtime')
+        WHERE id = OLD.id;
+    END;
+    """,
 }
 
 

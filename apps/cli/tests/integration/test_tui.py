@@ -7,7 +7,7 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from textual.widgets import DataTable, Input
+from textual.widgets import DataTable, Input, SelectionList
 
 from ngkos_cli.services.transactions import ServiceNgkos
 from ngkos_cli.storage.sqlite.repository import SqliteRepository
@@ -29,8 +29,12 @@ from ngkos_cli.tui.screens.plans.groups import PlanGroupFormScreen, PlanGroupsSc
 from ngkos_cli.tui.screens.plans.list_screen import PlansScreen
 from ngkos_cli.tui.screens.settings import SettingsScreen
 from ngkos_cli.tui.screens.summary import SummaryScreen
+from ngkos_cli.tui.screens.tracks.detail import TrackDetailScreen
+from ngkos_cli.tui.screens.tracks.forms import TrackFormScreen
+from ngkos_cli.tui.screens.tracks.list_screen import TracksScreen
 from ngkos_cli.tui.screens.transaction_form import TransactionFormScreen
 from ngkos_cli.tui.screens.transactions import TransactionsScreen
+from ngkos_cli.tui.widgets.track_card import TrackCard
 
 
 class TuiIntegrationTests(unittest.IsolatedAsyncioTestCase):
@@ -195,6 +199,110 @@ class TuiIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
                 await pilot.press("escape")
                 self.assertIsInstance(app.screen, MenuScreen)
+        finally:
+            service.close()
+
+    async def test_tracks_screen_flow_and_non_destructive_delete(self) -> None:
+        repo = SqliteRepository(":memory:")
+        service = ServiceNgkos(repo, time=lambda: date(2026, 11, 26))
+        service.record_transaction(
+            "expense", 45_000, "Sate ayam", "2026-11-10", category="Makan & Minum"
+        )
+        service.record_transaction(
+            "expense", 15_000, "Es teh", "2026-11-12", category="Jajan & Nongkrong"
+        )
+        food_cat = service.resolve_category("Makan & Minum", "expense")
+        snack_cat = service.resolve_category("Jajan & Nongkrong", "expense")
+        app = NgkosApp(service)
+
+        try:
+            async with app.run_test(size=(120, 36)) as pilot:
+                await pilot.press("v")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TracksScreen)
+
+                # Create a track via form toggling multiple categories + filtering
+                await pilot.press("a")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TrackFormScreen)
+                app.screen.query_one("#name", Input).value = "Konsumsi"
+                selection_list = app.screen.query_one("#category-list", SelectionList)
+                selection_list.focus()
+                await pilot.press("space", "down", "space")
+                await pilot.pause()
+                selected_before_filter = set(selection_list.selected)
+                self.assertEqual(len(selected_before_filter), 2)
+
+                # Filter to two more categories and add them without losing previous picks
+                filter_input = app.screen.query_one("#category-filter", Input)
+                filter_input.value = "makan"
+                await pilot.pause()
+                selection_list.focus()
+                await pilot.press("space")
+                await pilot.pause()
+                filter_input.value = "jajan"
+                await pilot.pause()
+                selection_list.focus()
+                await pilot.press("space")
+                await pilot.pause()
+                filter_input.value = ""
+                await pilot.pause()
+                expected_ids = selected_before_filter | {food_cat.id, snack_cat.id}
+                self.assertGreaterEqual(len(expected_ids), 3)
+
+                await pilot.press("ctrl+s")
+                await pilot.pause()
+
+                self.assertIsInstance(app.screen, TracksScreen)
+                saved_tracks = service.list_tracks()
+                self.assertEqual(len(saved_tracks), 1)
+                self.assertEqual(set(saved_tracks[0].category_ids), expected_ids)
+                cards = list(app.screen.query(TrackCard))
+                self.assertEqual(len(cards), 1)
+
+                # Switch periods with number keys (1=12h, 3=7d, 5=month, 8=all)
+                await pilot.press("1")
+                await pilot.pause()
+                await pilot.press("3")
+                await pilot.pause()
+                await pilot.press("8")
+                await pilot.pause()
+                await pilot.press("5")
+                await pilot.pause()
+
+                # Open detail screen from focused card (re-query after refresh)
+                cards = list(app.screen.query(TrackCard))
+                cards[0].focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TrackDetailScreen)
+                detail_table = app.screen.query_one("#track-detail-table", DataTable)
+                self.assertEqual(detail_table.row_count, 2)
+
+                # Edit the newest underlying transaction (15rb -> 55rb) from track detail
+                detail_table.focus()
+                await pilot.press("e")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionFormScreen)
+                app.screen.query_one("#amount", Input).value = "55rb"
+                app.screen.query_one("#tx-date", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TrackDetailScreen)
+                self.assertEqual(service.get_total_balance(), -100_000)
+
+                # Delete track from detail screen via ConfirmModal
+                await pilot.press("d")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, ConfirmModal)
+                await pilot.press("y")
+                await pilot.pause()
+
+                self.assertIsInstance(app.screen, TracksScreen)
+                self.assertEqual(len(list(app.screen.query(TrackCard))), 0)
+                # Underlying transactions remain intact
+                self.assertEqual(len(service.list_transactions()), 2)
+                self.assertEqual(service.get_total_balance(), -100_000)
         finally:
             service.close()
 

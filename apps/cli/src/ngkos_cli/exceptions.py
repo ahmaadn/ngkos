@@ -16,6 +16,7 @@ __all__ = (
     "PlanLinkNotFoundError",
     "PlanNotFoundError",
     "RecordNotFoundError",
+    "TrackNotFoundError",
     "TransactionNotFoundError",
 )
 
@@ -66,6 +67,10 @@ class PlanNotFoundError(RecordNotFoundError):
 
 class PlanLinkNotFoundError(RecordNotFoundError):
     """Raised when a plan purchase link cannot be found."""
+
+
+class TrackNotFoundError(RecordNotFoundError):
+    """Raised when a transaction track cannot be found."""
 
 
 class DuplicateRecordError(NgkosError):

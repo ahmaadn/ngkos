@@ -12,8 +12,9 @@ from ngkos_cli.domain.models import (
     PlanFilter,
     PlanGroup,
     RecurringBill,
+    Track,
 )
-from ngkos_cli.exceptions import InvalidInputError, PlanNotFoundError
+from ngkos_cli.exceptions import InvalidInputError, PlanNotFoundError, TrackNotFoundError
 from ngkos_cli.storage.base import TransactionRepository
 
 __all__ = ("EntityResolver",)
@@ -224,5 +225,30 @@ class EntityResolver:
             get_id=lambda item: item.id,
             get_name=lambda item: item.name,
             entity_label="Plan",
+            allow_id=True,
+        )
+
+    def resolve_track(self, query: str | int) -> Track:
+        """Resolve a transaction track by ID or fuzzy name."""
+        if isinstance(query, int):
+            return self._repo.get_track(query)
+
+        raw = query.strip()
+        id_token = raw[1:] if raw.startswith("#") else raw
+        if id_token.isdigit():
+            try:
+                return self._repo.get_track(int(id_token))
+            except TrackNotFoundError:
+                pass
+
+        tracks = self._repo.list_tracks()
+        if not tracks:
+            raise InvalidInputError("Belum ada track transaksi yang terdaftar.")
+        return resolve_named_item(
+            query,
+            tracks,
+            get_id=lambda item: item.id,
+            get_name=lambda item: item.name,
+            entity_label="Track",
             allow_id=True,
         )

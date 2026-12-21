@@ -15,6 +15,7 @@ from ngkos_cli.domain.models import (
     PlanGroupSummary,
     PlanLink,
     RecurringBill,
+    Track,
     Transaction,
 )
 
@@ -28,6 +29,7 @@ __all__ = (
     "row_to_plan_group_summary",
     "row_to_plan_link",
     "row_to_recurring_bill",
+    "row_to_track",
     "row_to_transaction",
 )
 
@@ -199,4 +201,17 @@ def row_to_plan_link(row: sqlite3.Row) -> PlanLink:
         listed_price=None if row["listed_price"] is None else int(row["listed_price"]),
         is_primary=bool(row["is_primary"]),
         created_at=str(row["created_at"]),
+    )
+
+
+def row_to_track(row: sqlite3.Row, category_ids: tuple[int, ...]) -> Track:
+    """Map a SQLite row and its linked category IDs to a `Track` model."""
+    return Track(
+        id=int(row["id"]),
+        name=str(row["name"]),
+        description=str(row["description"]),
+        sort_order=int(row["sort_order"]),
+        category_ids=category_ids,
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
     )

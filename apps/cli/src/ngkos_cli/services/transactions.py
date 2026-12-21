@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date
 from pathlib import Path
 
@@ -11,6 +11,7 @@ from ngkos_cli.config import (
     CategoryType,
     PlanPriority,
     PlanStatus,
+    TrackPeriod,
     TransactionType,
 )
 from ngkos_cli.domain.models import (
@@ -25,6 +26,9 @@ from ngkos_cli.domain.models import (
     PlanLink,
     RecurringBill,
     RecurringBillStatus,
+    Track,
+    TrackCardSummary,
+    TrackDetail,
     Transaction,
 )
 from ngkos_cli.services.accounts import AccountService
@@ -32,6 +36,7 @@ from ngkos_cli.services.budgets import BudgetService
 from ngkos_cli.services.ledger import LedgerService
 from ngkos_cli.services.plans import PlanService
 from ngkos_cli.services.resolvers import EntityResolver
+from ngkos_cli.services.tracks import TrackService
 from ngkos_cli.storage.base import TransactionRepository
 from ngkos_cli.storage.sqlite.connection import resolve_db_path as _resolve_sqlite_db_path
 from ngkos_cli.storage.sqlite.repository import SqliteRepository
@@ -54,6 +59,7 @@ class ServiceNgkos:
         self.budgets = BudgetService(repo, self.resolver, self.today)
         self.ledger = LedgerService(repo, self.resolver, self.today)
         self.plans = PlanService(repo, self.resolver, self.ledger, self.today)
+        self.tracks = TrackService(repo, self.resolver, self.today)
 
     @staticmethod
     def resolve_db_path(db_path: Path | str | None = None) -> Path:
@@ -571,3 +577,84 @@ class ServiceNgkos:
     def delete_plan_link(self, link_id: int) -> PlanLink:
         """Delete a purchase link by ID."""
         return self.plans.delete_plan_link(link_id)
+
+    # ------------------------------------------------------------------
+    # Transaction Tracks
+    # ------------------------------------------------------------------
+
+    def resolve_track(self, query: str | int) -> Track:
+        """Resolve a transaction track by ID or fuzzy name."""
+        return self.resolver.resolve_track(query)
+
+    def list_tracks(self) -> list[Track]:
+        """List all transaction tracks."""
+        return self.tracks.list_tracks()
+
+    def get_track(self, identifier: str | int) -> Track:
+        """Fetch a transaction track by ID or fuzzy name."""
+        return self.tracks.get_track(identifier)
+
+    def create_track(
+        self,
+        name: str,
+        *,
+        description: str = "",
+        sort_order: int | str = 0,
+        categories: Sequence[str | int] = (),
+    ) -> Track:
+        """Create a new transaction track grouping existing categories."""
+        return self.tracks.create_track(
+            name,
+            description=description,
+            sort_order=sort_order,
+            categories=categories,
+        )
+
+    def update_track(
+        self,
+        identifier: str | int,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        sort_order: int | str | None = None,
+        categories: Sequence[str | int] | None = None,
+    ) -> Track:
+        """Update an existing transaction track."""
+        return self.tracks.update_track(
+            identifier,
+            name=name,
+            description=description,
+            sort_order=sort_order,
+            categories=categories,
+        )
+
+    def delete_track(self, identifier: str | int) -> Track:
+        """Delete a transaction track without affecting transactions or categories."""
+        return self.tracks.delete_track(identifier)
+
+    def list_track_summaries(
+        self,
+        *,
+        period: TrackPeriod = "month",
+        reference_month: date | str | None = None,
+    ) -> list[TrackCardSummary]:
+        """Compute card summaries for all tracks in the chosen period."""
+        return self.tracks.list_track_summaries(period=period, reference_month=reference_month)
+
+    def get_track_detail(
+        self,
+        identifier: str | int,
+        *,
+        period: TrackPeriod = "month",
+        reference_month: date | str | None = None,
+        category_id: int | None = None,
+        search: str | None = None,
+    ) -> TrackDetail:
+        """Return detailed analytics, trend buckets, and transactions for a track."""
+        return self.tracks.get_track_detail(
+            identifier,
+            period=period,
+            reference_month=reference_month,
+            category_id=category_id,
+            search=search,
+        )

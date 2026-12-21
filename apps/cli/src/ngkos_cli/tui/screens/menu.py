@@ -72,6 +72,7 @@ class MenuScreen(NgkosBaseScreen):
         Binding("f", "record('transfer')", "Transfer", show=False),
         Binding("r", "summary", "Ringkasan", show=False),
         Binding("t", "transactions", "Transaksi", show=False),
+        Binding("v", "tracks", "Track", show=False),
         Binding("b", "budgets", "Anggaran", show=False),
         Binding("g", "bills", "Tagihan", show=False),
         Binding("p", "plans", "Rencana", show=False),
@@ -98,6 +99,7 @@ class MenuScreen(NgkosBaseScreen):
                 yield Static("PANTAU", classes="menu-section")
                 yield LabelButton(r"\[r] Ringkasan & saldo", id="menu-summary", classes="menu")
                 yield LabelButton(r"\[t] Transaksi", id="menu-transactions", classes="menu")
+                yield LabelButton(r"\[v] Track transaksi", id="menu-tracks", classes="menu")
 
                 yield Static("KELOLA", classes="menu-section")
                 yield LabelButton(r"\[b] Anggaran bulanan", id="menu-budgets", classes="menu")
@@ -239,6 +241,9 @@ class MenuScreen(NgkosBaseScreen):
     def action_transactions(self) -> None:
         self.ngkos.open_transactions()
 
+    def action_tracks(self) -> None:
+        self.ngkos.open_tracks()
+
     def action_budgets(self) -> None:
         self.ngkos.open_budgets()
 
@@ -273,6 +278,8 @@ class MenuScreen(NgkosBaseScreen):
             self.action_summary()
         elif btn_id == "menu-transactions":
             self.action_transactions()
+        elif btn_id == "menu-tracks":
+            self.action_tracks()
         elif btn_id == "menu-budgets":
             self.action_budgets()
         elif btn_id == "menu-bills":

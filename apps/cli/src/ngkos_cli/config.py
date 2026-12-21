@@ -13,6 +13,7 @@ from ngkos_cli.domain.models import (
     CategoryType,
     PlanPriority,
     PlanStatus,
+    TrackPeriod,
     TransactionType,
 )
 
@@ -29,11 +30,22 @@ ACCOUNT_TYPES: Final[tuple[AccountType, ...]] = ("cash", "bank", "ewallet")
 EXPORT_FORMATS: Final[tuple[ExportFormat, ...]] = ("csv", "xlsx", "json")
 PLAN_STATUSES: Final[tuple[PlanStatus, ...]] = ("planned", "bought", "skipped")
 PLAN_PRIORITIES: Final[tuple[PlanPriority, ...]] = ("low", "medium", "high")
+TRACK_PERIODS: Final[tuple[TrackPeriod, ...]] = (
+    "12h",
+    "24h",
+    "7d",
+    "30d",
+    "month",
+    "3m",
+    "year",
+    "all",
+)
+TRACK_MAX_CARD_CATEGORIES: Final = 6
 
 # Database & storage
 ENV_DB_PATH: Final = "NGKOS_DB"
 DEFAULT_DB_NAME: Final = "ngkos.db"
-DB_SCHEMA_VERSION: Final = 2
+DB_SCHEMA_VERSION: Final = 3
 DB_LOCAL: Final = False
 
 _IS_COMPILED: Final[bool] = "__compiled__" in globals()
@@ -92,6 +104,7 @@ CMD_SUMMARY: Final = "rekap"
 CMD_BUDGET: Final = "budget"
 CMD_BILL: Final = "tagihan"
 CMD_PLAN: Final = "plan"
+CMD_TRACK: Final = "track"
 CMD_ACCOUNT: Final = "akun"
 CMD_CATEGORY: Final = "kategori"
 CMD_EXPORT: Final = "export"
@@ -108,6 +121,7 @@ DEFAULT_COMMAND_ALIASES: Final[dict[str, tuple[str, ...]]] = {
     CMD_SUMMARY: ("summary", "ringkas"),
     CMD_BILL: ("bill",),
     CMD_PLAN: ("plans", "rencana", "wishlist"),
+    CMD_TRACK: ("tracks", "grup"),
     CMD_ACCOUNT: ("account",),
     CMD_CATEGORY: ("category",),
     CMD_EXPORT: ("ekspor",),

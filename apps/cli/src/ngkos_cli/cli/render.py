@@ -19,6 +19,9 @@ from ngkos_cli.domain.models import (
     PlanGroupSummary,
     PlanLink,
     RecurringBillStatus,
+    TrackCardSummary,
+    TrackCategoryMetric,
+    TrackCategoryMode,
     Transaction,
 )
 from ngkos_cli.utils.dates import format_date, month_name
@@ -40,6 +43,35 @@ PLAN_PRIORITY_LABELS: dict[str, str] = {
     "low": "Rendah",
     "medium": "Sedang",
     "high": "Tinggi",
+}
+
+TRACK_PERIOD_LABELS: dict[str, str] = {
+    "12h": "12 jam terakhir",
+    "24h": "24 jam terakhir",
+    "7d": "7 hari terakhir",
+    "30d": "30 hari terakhir",
+    "month": "Bulan ini",
+    "3m": "3 bln",
+    "year": "Tahun ini",
+    "all": "Semua",
+}
+
+TRACK_PERIOD_SHORT_LABELS: dict[str, str] = {
+    "12h": "12j",
+    "24h": "24j",
+    "7d": "7hr",
+    "30d": "30hr",
+    "month": "Bulan ini",
+    "3m": "3 bln",
+    "year": "Tahun",
+    "all": "Semua",
+}
+
+TRACK_MODE_LABELS: dict[str, str] = {
+    "expense": "Total keluar",
+    "income": "Total masuk",
+    "mixed": "Arus bersih",
+    "empty": "Total",
 }
 
 
@@ -561,3 +593,222 @@ def render_plan_detail(
     if plan.note:
         grid.add_row("Catatan", plan.note)
     return grid
+
+
+def format_track_headline(
+    amount: int,
+    mode: TrackCategoryMode,
+    *,
+    success_color: str = "green",
+    error_color: str = "red",
+    muted_color: str = "dim",
+) -> Text:
+    """Format a track card's primary headline metric with sign and semantic color."""
+    if mode == "income":
+        return Text(format_rupiah(amount), style=f"bold {success_color}")
+    if mode == "expense":
+        return Text(format_rupiah(amount), style=f"bold {error_color}")
+    if mode == "mixed":
+        tx_type = "income" if amount >= 0 else "expense"
+        color = success_color if amount >= 0 else error_color
+        return Text(format_signed_rupiah(abs(amount), tx_type), style=f"bold {color}")
+    return Text(format_rupiah(0), style=muted_color)
+
+
+def format_trend_text(
+    trend_percent: float | None,
+    mode: TrackCategoryMode,
+    *,
+    success_color: str = "green",
+    error_color: str = "red",
+    muted_color: str = "dim",
+) -> Text:
+    """Format trend percentage with directional arrow and accessible sign prefix."""
+    if trend_percent is None:
+        return Text("—", style=muted_color)
+    if trend_percent > 0:
+        arrow = "↗"
+        sign = "+"
+        color = error_color if mode == "expense" else success_color
+    elif trend_percent < 0:
+        arrow = "↘"
+        sign = ""
+        color = success_color if mode == "expense" else error_color
+    else:
+        return Text("→ 0.0%", style=muted_color)
+    return Text(f"{arrow} {sign}{trend_percent:.1f}%", style=color)
+
+
+def render_tracks_table(
+    summaries: Sequence[TrackCardSummary],
+    *,
+    framed: bool = True,
+    success_color: str = "green",
+    error_color: str = "red",
+    muted_color: str = "dim",
+) -> RenderableType:
+    """Render a summary table of transaction tracks for CLI output."""
+    if not summaries:
+        return Text("Belum ada track transaksi.", style="dim")
+
+    table = Table(
+        title="Track Transaksi",
+        expand=True,
+        header_style="bold cyan" if framed else "bold",
+        title_style="bold",
+        box=None if not framed else Table().box,
+    )
+    table.add_column("#", justify="right", style="dim")
+    table.add_column("Track")
+    table.add_column("Kategori", justify="right")
+    table.add_column("Transaksi", justify="right")
+    table.add_column("Total / Net", justify="right")
+    table.add_column("Tren", justify="right")
+
+    for item in summaries:
+        table.add_row(
+            str(item.track.id),
+            Text(item.track.name),
+            Text(str(len(item.category_metrics))),
+            Text(str(item.transaction_count)),
+            format_track_headline(
+                item.headline_amount,
+                item.category_mode,
+                success_color=success_color,
+                error_color=error_color,
+                muted_color=muted_color,
+            ),
+            format_trend_text(
+                item.trend_percent,
+                item.category_mode,
+                success_color=success_color,
+                error_color=error_color,
+                muted_color=muted_color,
+            ),
+        )
+    return table
+
+
+def render_track_summary_grid(
+    summary: TrackCardSummary,
+    average_amount: int,
+    average_label: str,
+    *,
+    success_color: str = "green",
+    error_color: str = "red",
+    muted_color: str = "dim",
+) -> Table:
+    """Render KPI summary metrics for a single track detail view."""
+    grid = Table.grid(padding=(0, 3))
+    grid.add_column()
+    grid.add_column(justify="right")
+    grid.add_column()
+    grid.add_column(justify="right")
+
+    headline_label = TRACK_MODE_LABELS.get(summary.category_mode, "Total")
+    headline_text = format_track_headline(
+        summary.headline_amount,
+        summary.category_mode,
+        success_color=success_color,
+        error_color=error_color,
+        muted_color=muted_color,
+    )
+    trend_text = format_trend_text(
+        summary.trend_percent,
+        summary.category_mode,
+        success_color=success_color,
+        error_color=error_color,
+        muted_color=muted_color,
+    )
+    grid.add_row(
+        headline_label,
+        headline_text,
+        "Transaksi",
+        Text(str(summary.transaction_count), style="bold"),
+    )
+
+    avg_text = format_track_headline(
+        average_amount,
+        summary.category_mode,
+        success_color=success_color,
+        error_color=error_color,
+        muted_color=muted_color,
+    )
+    grid.add_row(average_label, avg_text, "Perubahan", trend_text)
+
+    if summary.category_mode == "mixed":
+        grid.add_row(
+            "Total masuk",
+            Text(format_rupiah(summary.total_income), style=success_color),
+            "Total keluar",
+            Text(format_rupiah(summary.total_expense), style=error_color),
+        )
+    if summary.previous_headline_amount is not None and summary.prev_date_from is not None:
+        if summary.period == "12h":
+            prev_label = "12 jam sblmnya"
+        elif summary.period == "24h":
+            prev_label = "24 jam sblmnya"
+        elif summary.period == "7d":
+            prev_label = "7 hari sblmnya"
+        elif summary.period == "30d":
+            prev_label = "30 hari sblmnya"
+        else:
+            prev_label = f"Periode sblm ({summary.prev_date_from:%b %Y})"
+        prev_text = format_rupiah(summary.previous_headline_amount)
+        grid.add_row(
+            Text(prev_label, style=muted_color),
+            Text(prev_text, style=muted_color),
+            "",
+            "",
+        )
+    return grid
+
+
+def render_track_category_bars(
+    metrics: Sequence[TrackCategoryMetric],
+    *,
+    is_mixed: bool = False,
+    dot_colors: Sequence[str] = ("yellow", "green", "red", "cyan", "magenta", "blue"),
+    muted_color: str = "dim",
+) -> RenderableType:
+    """Render descending horizontal comparison bars for categories inside a track."""
+    if not metrics:
+        return Text("Belum ada kategori di dalam track ini.", style=muted_color)
+
+    palette = tuple(dot_colors) or ("cyan",)
+    table = Table(box=None, show_header=False, padding=(0, 2), expand=False)
+    table.add_column("Dot", no_wrap=True)
+    table.add_column("Kategori")
+    table.add_column("Nominal", justify="right", no_wrap=True)
+    table.add_column("%", justify="right", no_wrap=True)
+    table.add_column("Bar", no_wrap=True)
+
+    max_amount = max((item.total_amount for item in metrics), default=0)
+    for item in metrics:
+        color = palette[item.color_slot % len(palette)]
+        label = Text(item.category_name)
+        if is_mixed:
+            type_tag = " [M]" if item.category_type == "income" else " [K]"
+            label.append(type_tag, style=muted_color)
+        if not item.is_active:
+            label.append(" (nonaktif)", style=muted_color)
+
+        if max_amount > 0 and item.total_amount > 0:
+            bar_len = max(1, round((item.total_amount / max_amount) * config.CHART_BAR_WIDTH))
+            bar = Text("█" * bar_len, style=color)
+        else:
+            bar = Text("·", style=muted_color)
+
+        amount_str = (
+            format_signed_rupiah(item.total_amount, item.category_type)
+            if is_mixed
+            else format_rupiah(item.total_amount)
+        )
+        table.add_row(
+            Text("●", style=color),
+            label,
+            Text(amount_str, style=muted_color if item.total_amount == 0 else ""),
+            Text(f"{item.share_percent:.0f}%", style=muted_color),
+            bar,
+        )
+    return table
