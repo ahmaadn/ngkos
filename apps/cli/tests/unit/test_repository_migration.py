@@ -117,7 +117,7 @@ def test_v2_plans_migration_from_v1_and_constraints(tmp_path: Path) -> None:
 
         with upgraded.connection() as conn:
             version = conn.execute("PRAGMA user_version;").fetchone()[0]
-            assert version == 2
+            assert version == config.DB_SCHEMA_VERSION
 
             groups = conn.execute("SELECT id, name FROM plan_groups ORDER BY id").fetchall()
             assert [g["name"] for g in groups] == ["Umum"]
@@ -212,29 +212,29 @@ def test_v2_plans_migration_from_v1_and_constraints(tmp_path: Path) -> None:
         upgraded.close()
 
 
-def test_incremental_migration_v2_to_v3(tmp_path: Path) -> None:
+def test_incremental_migration_v3_to_v4(tmp_path: Path) -> None:
     db_path = tmp_path / "upgrade.db"
     initial = SqliteRepository(db_path)
     initial.close()
 
     patched_migrations = {
         **schema.MIGRATIONS,
-        3: "ALTER TABLE accounts ADD COLUMN color TEXT NOT NULL DEFAULT '';",
+        4: "ALTER TABLE accounts ADD COLUMN color TEXT NOT NULL DEFAULT '';",
     }
     with (
-        patch.object(config, "DB_SCHEMA_VERSION", 3),
+        patch.object(config, "DB_SCHEMA_VERSION", 4),
         patch.object(schema, "MIGRATIONS", patched_migrations),
     ):
         upgraded = SqliteRepository(db_path)
         try:
-            backups = list(tmp_path.glob("upgrade.v2_*.bak"))
+            backups = list(tmp_path.glob("upgrade.v3_*.bak"))
             assert len(backups) == 1
             with upgraded.connection() as conn:
                 version = conn.execute("PRAGMA user_version;").fetchone()[0]
                 cols = {
                     row["name"] for row in conn.execute("PRAGMA table_info(accounts)").fetchall()
                 }
-                assert version == 3
+                assert version == 4
                 assert "color" in cols
         finally:
             upgraded.close()

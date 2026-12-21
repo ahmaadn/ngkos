@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
@@ -22,6 +22,7 @@ from ngkos_cli.domain.models import (
     PlanGroupSummary,
     PlanLink,
     RecurringBill,
+    Track,
     Transaction,
     TransactionFilter,
 )
@@ -29,6 +30,7 @@ from ngkos_cli.storage.sqlite.accounts import SqliteAccountStore
 from ngkos_cli.storage.sqlite.budgets import SqliteBudgetStore
 from ngkos_cli.storage.sqlite.connection import SqliteConnectionManager, resolve_db_path
 from ngkos_cli.storage.sqlite.plans import SqlitePlanStore
+from ngkos_cli.storage.sqlite.tracks import SqliteTrackStore
 from ngkos_cli.storage.sqlite.transactions import SqliteTransactionStore
 
 __all__ = (
@@ -46,6 +48,7 @@ class SqliteRepository:
         self._transactions = SqliteTransactionStore(self._db)
         self._budgets = SqliteBudgetStore(self._db)
         self._plans = SqlitePlanStore(self._db)
+        self._tracks = SqliteTrackStore(self._db)
 
     @property
     def db_path(self) -> Path:
@@ -319,3 +322,57 @@ class SqliteRepository:
     def delete_plan_link(self, link_id: int) -> PlanLink:
         """Delete a purchase link by ID."""
         return self._plans.delete_plan_link(link_id)
+
+    # ------------------------------------------------------------------
+    # Transaction Tracks
+    # ------------------------------------------------------------------
+
+    def list_tracks(self) -> list[Track]:
+        """List all tracks ordered by sort order and name."""
+        return self._tracks.list_tracks()
+
+    def get_track(self, track_id: int) -> Track:
+        """Fetch a single track by ID."""
+        return self._tracks.get_track(track_id)
+
+    def create_track(
+        self,
+        name: str,
+        *,
+        description: str = "",
+        sort_order: int = 0,
+        category_ids: Sequence[int] = (),
+    ) -> Track:
+        """Create a new transaction track with linked categories."""
+        return self._tracks.create_track(
+            name,
+            description=description,
+            sort_order=sort_order,
+            category_ids=category_ids,
+        )
+
+    def update_track(
+        self,
+        track_id: int,
+        *,
+        name: str,
+        description: str,
+        sort_order: int,
+        category_ids: Sequence[int],
+    ) -> Track:
+        """Update track metadata and replace its linked categories."""
+        return self._tracks.update_track(
+            track_id,
+            name=name,
+            description=description,
+            sort_order=sort_order,
+            category_ids=category_ids,
+        )
+
+    def delete_track(self, track_id: int) -> Track:
+        """Delete a track without modifying any transactions or categories."""
+        return self._tracks.delete_track(track_id)
+
+    def list_track_categories(self, track_id: int | None = None) -> dict[int, list[Category]]:
+        """Map track IDs to their linked `Category` objects (including inactive ones)."""
+        return self._tracks.list_track_categories(track_id=track_id)

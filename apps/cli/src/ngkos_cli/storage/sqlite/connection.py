@@ -174,6 +174,8 @@ class SqliteConnectionManager:
                 DELETE FROM plan_links;
                 DELETE FROM plans;
                 DELETE FROM plan_groups;
+                DELETE FROM track_categories;
+                DELETE FROM tracks;
                 DELETE FROM transactions;
                 DELETE FROM budgets;
                 DELETE FROM recurring_bills;

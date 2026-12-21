@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 from typing import Protocol
@@ -20,6 +21,7 @@ from ngkos_cli.domain.models import (
     PlanGroupSummary,
     PlanLink,
     RecurringBill,
+    Track,
     Transaction,
     TransactionFilter,
 )
@@ -173,3 +175,31 @@ class TransactionRepository(Protocol):
     def set_primary_plan_link(self, link_id: int) -> PlanLink: ...
 
     def delete_plan_link(self, link_id: int) -> PlanLink: ...
+
+    # Transaction Tracks
+    def list_tracks(self) -> list[Track]: ...
+
+    def get_track(self, track_id: int) -> Track: ...
+
+    def create_track(
+        self,
+        name: str,
+        *,
+        description: str = "",
+        sort_order: int = 0,
+        category_ids: Sequence[int] = (),
+    ) -> Track: ...
+
+    def update_track(
+        self,
+        track_id: int,
+        *,
+        name: str,
+        description: str,
+        sort_order: int,
+        category_ids: Sequence[int],
+    ) -> Track: ...
+
+    def delete_track(self, track_id: int) -> Track: ...
+
+    def list_track_categories(self, track_id: int | None = None) -> dict[int, list[Category]]: ...

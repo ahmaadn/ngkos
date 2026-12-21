@@ -11,6 +11,8 @@ type CategoryType = Literal["income", "expense"]
 type AccountType = Literal["cash", "bank", "ewallet"]
 type PlanStatus = Literal["planned", "bought", "skipped"]
 type PlanPriority = Literal["low", "medium", "high"]
+type TrackPeriod = Literal["12h", "24h", "7d", "30d", "month", "3m", "year", "all"]
+type TrackCategoryMode = Literal["expense", "income", "mixed", "empty"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,3 +305,72 @@ class MonthlySummary:
         if self.daily_average_expense <= 0 or self.closing_balance <= 0:
             return None
         return self.closing_balance // self.daily_average_expense
+
+
+@dataclass(frozen=True, slots=True)
+class Track:
+    """Virtual analytics group containing zero or more existing categories."""
+
+    id: int
+    name: str
+    description: str
+    sort_order: int
+    category_ids: tuple[int, ...]
+    created_at: str
+    updated_at: str
+
+
+@dataclass(frozen=True, slots=True)
+class TrackCategoryMetric:
+    """Aggregated metric for a single category inside a track period."""
+
+    category_id: int
+    category_name: str
+    category_type: CategoryType
+    is_active: bool
+    total_amount: int
+    transaction_count: int
+    share_percent: float
+    color_slot: int
+
+
+@dataclass(frozen=True, slots=True)
+class TrackCardSummary:
+    """Card-level summary and category breakdown for a transaction track."""
+
+    track: Track
+    period: TrackPeriod
+    date_from: date | None
+    date_to: date | None
+    prev_date_from: date | None
+    prev_date_to: date | None
+    category_mode: TrackCategoryMode
+    total_income: int
+    total_expense: int
+    net_amount: int
+    headline_amount: int
+    previous_headline_amount: int | None
+    trend_percent: float | None
+    transaction_count: int
+    category_metrics: tuple[TrackCategoryMetric, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TrackTimePoint:
+    """Single daily or monthly bucket point for a track trend chart."""
+
+    label: str
+    income_amount: int
+    expense_amount: int
+    total_amount: int
+
+
+@dataclass(frozen=True, slots=True)
+class TrackDetail:
+    """Detailed analytics payload for a single track screen or CLI view."""
+
+    summary: TrackCardSummary
+    time_series: tuple[TrackTimePoint, ...]
+    average_amount: int
+    average_label: str
+    transactions: tuple[Transaction, ...]
