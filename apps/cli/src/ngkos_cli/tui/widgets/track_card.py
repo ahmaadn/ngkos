@@ -80,7 +80,7 @@ class TrackCard(Widget, can_focus=True):
         margin-bottom: 1;
     }
     TrackCard .track-card-footer {
-        height: 1;
+        height: auto;
         border-top: solid $surface-lighten-1;
         padding-top: 0;
         align-vertical: middle;

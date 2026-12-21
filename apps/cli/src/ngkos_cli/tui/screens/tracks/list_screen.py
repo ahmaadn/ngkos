@@ -63,6 +63,7 @@ class TracksScreen(NgkosBaseScreen):
     }
     TracksScreen #tracks-grid {
         height: auto;
+        grid-rows: auto;
         grid-gutter: 1 2;
     }
     TracksScreen #empty-actions {
