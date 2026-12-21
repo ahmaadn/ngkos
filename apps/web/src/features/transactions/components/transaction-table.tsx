@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router";
 import {
   Button,
   Card,
@@ -53,8 +52,10 @@ const TYPE_FILTER_OPTIONS = [
 ] as const;
 
 export function TransactionTable() {
-  const navigate = useNavigate();
   const activeMonth = useAppStore((s) => s.activeMonth);
+  const openNewTransactionDrawer = useAppStore(
+    (s) => s.openNewTransactionDrawer
+  );
 
   const [dateMode, setDateMode] = useState<"month" | "range">("month");
   const [dateFrom, setDateFrom] = useState("");
@@ -178,11 +179,7 @@ export function TransactionTable() {
           <Button
             variant="primary"
             size="sm"
-            onPress={() =>
-              navigate("/transactions/new", {
-                state: { from: "/transactions" },
-              })
-            }
+            onPress={openNewTransactionDrawer}
           >
             <Plus className="size-4" />
             <span>Tambah Transaksi</span>

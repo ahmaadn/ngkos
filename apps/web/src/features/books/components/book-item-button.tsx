@@ -14,6 +14,7 @@ export interface BookItemButtonProps {
   badge?: ReactNode;
   trailingIcon?: ReactNode;
   showSlug?: boolean;
+  collapsed?: boolean;
   isDisabled?: boolean;
   onClick?: () => void;
   ariaLabel?: string;
@@ -27,6 +28,7 @@ export function BookItemButton({
   badge,
   trailingIcon,
   showSlug = true,
+  collapsed = false,
   isDisabled = false,
   onClick,
   ariaLabel,
@@ -48,7 +50,14 @@ export function BookItemButton({
       >
         {getBookInitials(book.name)}
       </span>
-      <span className="min-w-0 flex-1">
+      <span
+        aria-hidden={isSwitcher && collapsed}
+        className={cn(
+          "min-w-0 flex-1 whitespace-nowrap",
+          isSwitcher && "transition-opacity duration-150",
+          isSwitcher && collapsed ? "opacity-0" : "opacity-100"
+        )}
+      >
         <span className="flex items-center gap-1.5">
           <span
             className={cn(
@@ -74,7 +83,13 @@ export function BookItemButton({
       {trailingIcon !== undefined ? (
         trailingIcon
       ) : isSwitcher ? (
-        <ChevronsUpDown className="size-4 shrink-0 text-muted" />
+        <ChevronsUpDown
+          aria-hidden={collapsed}
+          className={cn(
+            "size-4 shrink-0 text-muted transition-opacity duration-150",
+            collapsed ? "opacity-0" : "opacity-100"
+          )}
+        />
       ) : (
         <ArrowRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
       )}
@@ -89,7 +104,7 @@ export function BookItemButton({
         aria-label={ariaLabel ?? `Pilih buku aktif: ${book.name}`}
         onPress={onClick}
         className={cn(
-          "h-auto w-full justify-start gap-2.5 rounded-xl px-2.5 py-2 text-left hover:bg-default/60 active:scale-100 active:transform-none data-[pressed=true]:scale-100 data-[pressed=true]:transform-none data-[pressed=true]:bg-default/70 cursor-pointer",
+          "h-auto w-full cursor-pointer justify-start gap-2.5 overflow-hidden whitespace-nowrap rounded-xl px-1 py-1.5 text-left hover:bg-default/60 active:scale-100 active:transform-none data-[pressed=true]:scale-100 data-[pressed=true]:transform-none data-[pressed=true]:bg-default/70",
           className
         )}
       >

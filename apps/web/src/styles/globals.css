@@ -99,6 +99,10 @@
     border-radius: calc(var(--radius) * 1.5);
   }
 
+  .tabs__tab {
+    white-space: nowrap;
+  }
+
   .button {
     border-radius: var(--field-radius);
   }

@@ -16,9 +16,13 @@ import type { Book } from "@/lib/types";
 
 interface BookSwitcherProps {
   onBookSelected?: () => void;
+  collapsed?: boolean;
 }
 
-export function BookSwitcher({ onBookSelected }: BookSwitcherProps) {
+export function BookSwitcher({
+  onBookSelected,
+  collapsed = false,
+}: BookSwitcherProps) {
   const { books, activeBook } = useBooks();
   const switchBookMutation = useSwitchBook();
   const deleteBookMutation = useDeleteBook();
@@ -76,7 +80,11 @@ export function BookSwitcher({ onBookSelected }: BookSwitcherProps) {
   return (
     <>
       <Dropdown>
-        <BookItemButton book={activeBook} variant="switcher" />
+        <BookItemButton
+          book={activeBook}
+          variant="switcher"
+          collapsed={collapsed}
+        />
 
         <Dropdown.Popover placement="bottom start" className="min-w-56 rounded-3xl">
           <Dropdown.Menu onAction={handleMenuAction}>

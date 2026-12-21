@@ -75,15 +75,6 @@ export const router = createBrowserRouter([
             },
           },
           {
-            path: "/transactions/new",
-            lazy: async () => {
-              const { NewTransactionRoute } = await import(
-                "@/app/routes/transaction-new"
-              );
-              return { Component: NewTransactionRoute };
-            },
-          },
-          {
             path: "/budgets",
             lazy: async () => {
               const { BudgetsRoute } = await import("@/app/routes/budgets");

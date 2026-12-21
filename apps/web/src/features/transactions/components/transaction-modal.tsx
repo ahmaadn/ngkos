@@ -2,7 +2,6 @@ import { useMemo, useState, type FormEvent } from "react";
 import {
   Alert,
   Button,
-  Chip,
   Description,
   Input,
   InputGroup,
@@ -22,11 +21,9 @@ import {
 import { useAccounts, useCategories } from "@/hooks/use-master-data";
 import { DEFAULT_ACCOUNT_NAME } from "@/lib/constants";
 import {
-  formatRupiah,
   getTodayIso,
   isValidIsoDate,
   parseAmount,
-  tryParseAmount,
 } from "@/lib/format";
 import type { TransactionDetail, TransactionType } from "@/lib/types";
 
@@ -155,11 +152,6 @@ function TransactionModalDialog({
     }
     return selectableCategories[0] ? String(selectableCategories[0].id) : "";
   }, [txType, selectableCategories, selectedCategoryId]);
-
-  const parsedPreview = useMemo(
-    () => (amountInput.trim() ? tryParseAmount(amountInput) : null),
-    [amountInput]
-  );
 
   const accountOptions = useMemo(
     () =>
@@ -358,15 +350,6 @@ function TransactionModalDialog({
                       className="font-mono-num text-base font-semibold"
                       placeholder="25.000 atau 25rb"
                     />
-                    {parsedPreview !== null && (
-                      <InputGroup.Suffix>
-                        <Chip size="sm" variant="soft" color="accent">
-                          <Chip.Label className="font-mono-num">
-                            {formatRupiah(parsedPreview)}
-                          </Chip.Label>
-                        </Chip>
-                      </InputGroup.Suffix>
-                    )}
                   </InputGroup>
                   <Description>
                     Bisa gunakan singkatan seperti 25rb atau 1,5jt.

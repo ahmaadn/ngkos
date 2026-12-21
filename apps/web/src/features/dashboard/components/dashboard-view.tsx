@@ -22,7 +22,6 @@ import {
   ReceiptText,
   ShoppingBag,
   Smartphone,
-  TrendingUp,
   Wallet,
 } from "lucide-react";
 import { KpiCard } from "@/components/ui/kpi-card";
@@ -67,7 +66,6 @@ export function DashboardView({ onPayBill }: DashboardViewProps) {
     );
   }
 
-  const netTone = summary.net_cashflow >= 0 ? "success" : "danger";
   const unpaidCount = summary.due_bills.filter((b) => !b.is_paid).length;
 
   return (
@@ -75,15 +73,8 @@ export function DashboardView({ onPayBill }: DashboardViewProps) {
       {/* KPI Grid */}
       <section
         aria-label="Ringkasan metrik keuangan"
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
-        <KpiCard
-          label="Total Saldo Aktif"
-          value={formatRupiah(summary.total_active_balance)}
-          hint={`${summary.account_balances.length} akun aktif · Saldo awal: ${formatRupiah(summary.opening_balance)}`}
-          icon={Wallet}
-          tone="accent"
-        />
         <KpiCard
           label="Pemasukan Bulan Ini"
           value={formatRupiah(summary.total_income)}
@@ -97,13 +88,6 @@ export function DashboardView({ onPayBill }: DashboardViewProps) {
           hint={formatMonthLabel(summary.month)}
           icon={ArrowUpRight}
           tone="danger"
-        />
-        <KpiCard
-          label="Arus Kas Bersih"
-          value={formatRupiah(summary.net_cashflow, { signed: true })}
-          hint="Pemasukan dikurangi pengeluaran"
-          icon={TrendingUp}
-          tone={netTone}
         />
         <KpiCard
           label="Rata-rata Harian"
@@ -150,7 +134,36 @@ export function DashboardView({ onPayBill }: DashboardViewProps) {
           </Button>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <Card>
+            <Card.Content className="flex-row items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent"
+                >
+                  <Wallet className="size-4" />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-medium text-foreground">
+                    Total Uang
+                  </div>
+                  <div className="text-xs text-muted">
+                    {summary.account_balances.length} akun aktif
+                  </div>
+                </div>
+              </div>
+              <div
+                className={`font-mono-num shrink-0 text-sm font-semibold ${
+                  summary.total_active_balance < 0
+                    ? "text-danger"
+                    : "text-foreground"
+                }`}
+              >
+                {formatRupiah(summary.total_active_balance)}
+              </div>
+            </Card.Content>
+          </Card>
           {summary.account_balances.map((acc) => {
             const Icon = ACCOUNT_ICONS[acc.type];
             return (

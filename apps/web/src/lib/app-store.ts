@@ -52,12 +52,17 @@ export interface AppStoreState {
   theme: ThemeMode;
   activeMonth: string;
   activeBookId: string;
+  sidebarCollapsed: boolean;
+  newTransactionDrawerOpen: boolean;
   setTheme: (mode: ThemeMode) => void;
   toggleTheme: () => void;
   setActiveMonth: (monthKey: string) => void;
   shiftActiveMonth: (delta: number) => void;
   resetActiveMonth: () => void;
   setActiveBookId: (bookId: string) => void;
+  toggleSidebar: () => void;
+  openNewTransactionDrawer: () => void;
+  setNewTransactionDrawerOpen: (open: boolean) => void;
 }
 
 const initialTheme = readLegacyTheme();
@@ -69,6 +74,8 @@ export const useAppStore = create<AppStoreState>()(
       theme: initialTheme,
       activeMonth: getCurrentMonthKey(),
       activeBookId: readLegacyActiveBookId(),
+      sidebarCollapsed: false,
+      newTransactionDrawerOpen: false,
 
       setTheme: (mode) => {
         applyThemeToDocument(mode);
@@ -96,6 +103,14 @@ export const useAppStore = create<AppStoreState>()(
       resetActiveMonth: () => set({ activeMonth: getCurrentMonthKey() }),
 
       setActiveBookId: (bookId) => set({ activeBookId: bookId }),
+
+      toggleSidebar: () =>
+        set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
+
+      openNewTransactionDrawer: () => set({ newTransactionDrawerOpen: true }),
+
+      setNewTransactionDrawerOpen: (open) =>
+        set({ newTransactionDrawerOpen: open }),
     }),
     {
       name: APP_STORE_STORAGE_KEY,
@@ -103,6 +118,7 @@ export const useAppStore = create<AppStoreState>()(
       partialize: (state) => ({
         theme: state.theme,
         activeBookId: state.activeBookId,
+        sidebarCollapsed: state.sidebarCollapsed,
       }),
       onRehydrateStorage: () => (state) => {
         if (state) {

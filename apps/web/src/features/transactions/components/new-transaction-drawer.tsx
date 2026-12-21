@@ -1,52 +1,55 @@
 import { useMemo, useState, type FormEvent } from "react";
-import { useLocation, useNavigate } from "react-router";
 import {
   Alert,
   Button,
-  Card,
-  Chip,
   Description,
+  Drawer,
   Input,
   InputGroup,
   Label,
-  Separator,
   Skeleton,
   Spinner,
+  Surface,
   Tabs,
   TextArea,
   TextField,
 } from "@heroui/react";
-import {
-  ArrowDownLeft,
-  ArrowLeft,
-  ArrowLeftRight,
-  ArrowUpRight,
-} from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight } from "lucide-react";
 import { FormSelect } from "@/components/ui/form-select";
 import { useCreateTransaction } from "@/features/transactions/api/use-transactions";
 import { useAccountBalances, useCategories } from "@/hooks/use-master-data";
+import { useAppStore } from "@/lib/app-store";
 import { DEFAULT_ACCOUNT_NAME } from "@/lib/constants";
 import {
   formatRupiah,
   getTodayIso,
   isValidIsoDate,
   parseAmount,
-  tryParseAmount,
 } from "@/lib/format";
 import { showToast } from "@/lib/toast";
 import type { TransactionType } from "@/lib/types";
 
 const QUICK_AMOUNTS = ["15rb", "25rb", "50rb", "100rb", "250rb"] as const;
 
-export function TransactionForm() {
-  const navigate = useNavigate();
-  const location = useLocation();
+export function NewTransactionDrawer() {
+  const isOpen = useAppStore((s) => s.newTransactionDrawerOpen);
+  const setIsOpen = useAppStore((s) => s.setNewTransactionDrawerOpen);
 
-  const returnTo =
-    typeof (location.state as { from?: unknown } | null)?.from === "string"
-      ? ((location.state as { from: string }).from)
-      : "/transactions";
+  return (
+    <Drawer.Backdrop isOpen={isOpen} onOpenChange={setIsOpen} variant="opaque">
+      <Drawer.Content placement="right">
+        <Drawer.Dialog className="w-full max-w-[92vw] sm:w-[460px]">
+          <Drawer.CloseTrigger />
+          {isOpen ? (
+            <NewTransactionDrawerContent onClose={() => setIsOpen(false)} />
+          ) : null}
+        </Drawer.Dialog>
+      </Drawer.Content>
+    </Drawer.Backdrop>
+  );
+}
 
+function NewTransactionDrawerContent({ onClose }: { onClose: () => void }) {
   const {
     data: accounts = [],
     isLoading: isLoadingAccounts,
@@ -121,11 +124,6 @@ export function TransactionForm() {
     return selectableCategories[0] ? String(selectableCategories[0].id) : "";
   }, [txType, selectableCategories, selectedCategoryId]);
 
-  const parsedPreview = useMemo(
-    () => (amountInput.trim() ? tryParseAmount(amountInput) : null),
-    [amountInput]
-  );
-
   const selectedAccount = useMemo(
     () => accounts.find((acc) => String(acc.id) === accountId) ?? null,
     [accounts, accountId]
@@ -166,14 +164,6 @@ export function TransactionForm() {
       })),
     [selectableCategories]
   );
-
-  const handleBack = () => {
-    if (window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate(returnTo, { replace: true });
-    }
-  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -230,7 +220,7 @@ export function TransactionForm() {
       }
 
       showToast("Transaksi berhasil dicatat.");
-      navigate(returnTo, { replace: true });
+      onClose();
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Gagal menyimpan transaksi."
@@ -239,88 +229,77 @@ export function TransactionForm() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5">
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Button
-            isIconOnly
-            variant="secondary"
-            size="sm"
-            aria-label="Kembali"
-            onPress={handleBack}
-          >
-            <ArrowLeft className="size-4" />
-          </Button>
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight text-foreground">
-              Catat Transaksi Baru
-            </h2>
-            <p className="text-xs text-muted">
-              Catat pengeluaran harian, pemasukan, atau transfer antar akun.
-            </p>
-          </div>
-        </div>
-      </div>
+    <>
+      <Drawer.Header className="pr-8">
+        <Drawer.Heading>Catat Transaksi Baru</Drawer.Heading>
+        <p className="text-xs text-muted">
+          Catat pengeluaran harian, pemasukan, atau transfer antar akun.
+        </p>
+      </Drawer.Header>
 
-      {isLoading ? (
-        <Card variant="default">
-          <Card.Content className="flex flex-col gap-4 p-5">
+      <Drawer.Body>
+        {isLoading ? (
+          <div className="flex flex-col gap-4 py-1">
             <Skeleton className="h-10 w-full rounded-lg" />
-            <Skeleton className="h-24 w-full rounded-lg" />
+            <Skeleton className="h-28 w-full rounded-2xl" />
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Skeleton className="h-14 w-full rounded-lg" />
               <Skeleton className="h-14 w-full rounded-lg" />
             </div>
-            <Skeleton className="h-14 w-full rounded-lg" />
-          </Card.Content>
-        </Card>
-      ) : (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <Tabs
-            selectedKey={txType}
-            onSelectionChange={(key) =>
-              setTxType(String(key) as TransactionType)
-            }
+            <Skeleton className="h-20 w-full rounded-lg" />
+          </div>
+        ) : (
+          <form
+            id="new-transaction-form"
+            onSubmit={handleSubmit}
+            className="flex flex-col gap-4 py-1"
           >
-            <Tabs.ListContainer>
-              <Tabs.List aria-label="Tipe transaksi" className="w-full">
-                <Tabs.Tab id="expense">
-                  <span className="inline-flex items-center gap-1.5">
-                    <ArrowUpRight className="size-3.5 text-danger" />
-                    <span>Pengeluaran</span>
-                  </span>
-                  <Tabs.Indicator />
-                </Tabs.Tab>
-                <Tabs.Tab id="income">
-                  <span className="inline-flex items-center gap-1.5">
-                    <ArrowDownLeft className="size-3.5 text-success" />
-                    <span>Pemasukan</span>
-                  </span>
-                  <Tabs.Indicator />
-                </Tabs.Tab>
-                <Tabs.Tab id="transfer">
-                  <span className="inline-flex items-center gap-1.5">
-                    <ArrowLeftRight className="size-3.5 text-muted" />
-                    <span>Transfer</span>
-                  </span>
-                  <Tabs.Indicator />
-                </Tabs.Tab>
-              </Tabs.List>
-            </Tabs.ListContainer>
-          </Tabs>
+            <Tabs
+              selectedKey={txType}
+              onSelectionChange={(key) =>
+                setTxType(String(key) as TransactionType)
+              }
+            >
+              <Tabs.ListContainer>
+                <Tabs.List aria-label="Tipe transaksi" className="w-full">
+                  <Tabs.Tab id="expense">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ArrowUpRight className="size-3.5 text-danger" />
+                      <span>Pengeluaran</span>
+                    </span>
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab id="income">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ArrowDownLeft className="size-3.5 text-success" />
+                      <span>Pemasukan</span>
+                    </span>
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                  <Tabs.Tab id="transfer">
+                    <span className="inline-flex items-center gap-1.5">
+                      <ArrowLeftRight className="size-3.5 text-muted" />
+                      <span>Transfer</span>
+                    </span>
+                    <Tabs.Indicator />
+                  </Tabs.Tab>
+                </Tabs.List>
+              </Tabs.ListContainer>
+            </Tabs>
 
-          {error && (
-            <Alert status="danger">
-              <Alert.Indicator />
-              <Alert.Content>
-                <Alert.Description>{error}</Alert.Description>
-              </Alert.Content>
-            </Alert>
-          )}
+            {error && (
+              <Alert status="danger">
+                <Alert.Indicator />
+                <Alert.Content>
+                  <Alert.Description>{error}</Alert.Description>
+                </Alert.Content>
+              </Alert>
+            )}
 
-          {/* Hero Nominal Card */}
-          <Card variant="default">
-            <Card.Content className="flex flex-col gap-3 p-5">
+            <Surface
+              variant="secondary"
+              className="flex flex-col gap-3 rounded-2xl p-4"
+            >
               <TextField
                 fullWidth
                 isRequired
@@ -329,24 +308,15 @@ export function TransactionForm() {
                 onChange={setAmountInput}
               >
                 <Label>Nominal</Label>
-                <InputGroup variant="secondary">
-                  <InputGroup.Prefix className="font-mono-num text-base font-medium text-muted">
+                <InputGroup>
+                  <InputGroup.Prefix className="font-mono-num text-sm font-medium text-muted">
                     Rp
                   </InputGroup.Prefix>
                   <InputGroup.Input
                     autoFocus
-                    className="font-mono-num py-2 text-2xl font-bold tracking-tight"
+                    className="font-mono-num py-1.5 text-xl font-bold tracking-tight"
                     placeholder="25.000 atau 25rb"
                   />
-                  {parsedPreview !== null && (
-                    <InputGroup.Suffix>
-                      <Chip size="sm" variant="soft" color="accent">
-                        <Chip.Label className="font-mono-num">
-                          {formatRupiah(parsedPreview)}
-                        </Chip.Label>
-                      </Chip>
-                    </InputGroup.Suffix>
-                  )}
                 </InputGroup>
                 <Description>
                   Bisa gunakan singkatan seperti 25rb atau 1,5jt.
@@ -367,118 +337,113 @@ export function TransactionForm() {
                   </Button>
                 ))}
               </div>
-            </Card.Content>
-          </Card>
+            </Surface>
 
-          {/* Details Card */}
-          <Card variant="default">
-            <Card.Content className="flex flex-col gap-4 p-5">
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <FormSelect
+                label={
+                  txType === "transfer"
+                    ? "Dari Akun"
+                    : txType === "income"
+                      ? "Masuk ke Akun"
+                      : "Sumber Akun"
+                }
+                placeholder="Pilih akun"
+                description={
+                  selectedAccount
+                    ? `Saldo: ${formatRupiah(selectedAccount.current_balance)}`
+                    : undefined
+                }
+                value={accountId}
+                onChange={setAccountId}
+                options={accountOptions}
+                variant="secondary"
+                isRequired
+              />
+
+              {txType === "transfer" ? (
                 <FormSelect
-                  label={
-                    txType === "transfer"
-                      ? "Dari Akun"
-                      : txType === "income"
-                        ? "Masuk ke Akun"
-                        : "Sumber Akun"
-                  }
-                  placeholder="Pilih akun"
+                  label="Ke Akun Tujuan"
+                  placeholder="Pilih akun tujuan"
                   description={
-                    selectedAccount
-                      ? `Saldo saat ini: ${formatRupiah(selectedAccount.current_balance)}`
+                    selectedToAccount
+                      ? `Saldo: ${formatRupiah(selectedToAccount.current_balance)}`
                       : undefined
                   }
-                  value={accountId}
-                  onChange={setAccountId}
-                  options={accountOptions}
+                  value={toAccountId}
+                  onChange={setToAccountId}
+                  options={toAccountOptions}
                   variant="secondary"
                   isRequired
                 />
-
-                {txType === "transfer" ? (
-                  <FormSelect
-                    label="Ke Akun Tujuan"
-                    placeholder="Pilih akun tujuan"
-                    description={
-                      selectedToAccount
-                        ? `Saldo saat ini: ${formatRupiah(selectedToAccount.current_balance)}`
-                        : undefined
-                    }
-                    value={toAccountId}
-                    onChange={setToAccountId}
-                    options={toAccountOptions}
-                    variant="secondary"
-                    isRequired
-                  />
-                ) : (
-                  <FormSelect
-                    label="Kategori"
-                    placeholder="Pilih kategori"
-                    value={categoryId}
-                    onChange={setCategoryId}
-                    options={categoryOptions}
-                    variant="secondary"
-                    isRequired
-                  />
-                )}
-              </div>
-
-              <Separator />
-
-              <div className="flex flex-col gap-4">
-                <TextField
-                  fullWidth
-                  isRequired
-                  name="note"
-                  value={note}
-                  onChange={setNote}
-                >
-                  <Label>Catatan</Label>
-                  <TextArea
-                    variant="secondary"
-                    rows={3}
-                    placeholder="cth: Makan siang warteg, kopi, atau detail transaksi"
-                  />
-                </TextField>
-
-                <TextField
-                  fullWidth
-                  isRequired
-                  name="txDate"
-                  type="date"
-                  value={txDate}
-                  onChange={setTxDate}
-                  className="sm:max-w-xs"
-                >
-                  <Label>Tanggal</Label>
-                  <Input variant="secondary" />
-                </TextField>
-              </div>
-            </Card.Content>
-          </Card>
-
-          <div className="flex items-center justify-end gap-2 pt-1">
-            <Button
-              type="button"
-              variant="tertiary"
-              isDisabled={isSubmitting}
-              onPress={handleBack}
-            >
-              Batal
-            </Button>
-            <Button type="submit" variant="primary" isDisabled={isSubmitting}>
-              {isSubmitting ? (
-                <>
-                  <Spinner color="current" size="sm" />
-                  <span>Menyimpan...</span>
-                </>
               ) : (
-                "Simpan Transaksi"
+                <FormSelect
+                  label="Kategori"
+                  placeholder="Pilih kategori"
+                  value={categoryId}
+                  onChange={setCategoryId}
+                  options={categoryOptions}
+                  variant="secondary"
+                  isRequired
+                />
               )}
-            </Button>
-          </div>
-        </form>
-      )}
-    </div>
+            </div>
+
+            <TextField
+              fullWidth
+              isRequired
+              name="note"
+              value={note}
+              onChange={setNote}
+            >
+              <Label>Catatan</Label>
+              <TextArea
+                variant="secondary"
+                rows={3}
+                placeholder="cth: Makan siang warteg, kopi, atau detail transaksi"
+              />
+            </TextField>
+
+            <TextField
+              fullWidth
+              isRequired
+              name="txDate"
+              type="date"
+              value={txDate}
+              onChange={setTxDate}
+            >
+              <Label>Tanggal</Label>
+              <Input variant="secondary" />
+            </TextField>
+          </form>
+        )}
+      </Drawer.Body>
+
+      <Drawer.Footer>
+        <Button
+          type="button"
+          variant="tertiary"
+          isDisabled={isSubmitting}
+          onPress={onClose}
+        >
+          Batal
+        </Button>
+        <Button
+          type="submit"
+          form="new-transaction-form"
+          variant="primary"
+          isDisabled={isLoading || isSubmitting}
+        >
+          {isSubmitting ? (
+            <>
+              <Spinner color="current" size="sm" />
+              <span>Menyimpan...</span>
+            </>
+          ) : (
+            "Simpan Transaksi"
+          )}
+        </Button>
+      </Drawer.Footer>
+    </>
   );
 }

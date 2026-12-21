@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  PanelLeft,
   Plus,
   Sun,
 } from "lucide-react";
@@ -28,7 +29,10 @@ import { formatMonthLabel, getCurrentMonthKey } from "@/lib/format";
 
 export interface AppShellProps {
   children: ReactNode;
-  renderBookSwitcher?: (onBookSelected?: () => void) => ReactNode;
+  renderBookSwitcher?: (
+    onBookSelected?: () => void,
+    collapsed?: boolean
+  ) => ReactNode;
 }
 
 export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
@@ -38,6 +42,11 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
   const resetActiveMonth = useAppStore((s) => s.resetActiveMonth);
   const theme = useAppStore((s) => s.theme);
   const toggleTheme = useAppStore((s) => s.toggleTheme);
+  const sidebarCollapsed = useAppStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useAppStore((s) => s.toggleSidebar);
+  const openNewTransactionDrawer = useAppStore(
+    (s) => s.openNewTransactionDrawer
+  );
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const monthInputRef = useRef<HTMLInputElement | null>(null);
@@ -45,12 +54,6 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
   const navigate = useNavigate();
   const currentMonth = getCurrentMonthKey();
   const isCurrentMonth = activeMonth === currentMonth;
-  const isNewTxPage = location.pathname === "/transactions/new";
-
-  const openNewTransaction = () => {
-    if (isNewTxPage) return;
-    navigate("/transactions/new", { state: { from: location.pathname } });
-  };
 
   const activeNav =
     ALL_NAV_ITEMS.find((item) =>
@@ -59,42 +62,70 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
         : location.pathname.startsWith(item.to)
     ) ?? ALL_NAV_ITEMS[0];
 
-  const pageTitle = isNewTxPage ? "Catat Transaksi" : activeNav.label;
+  const pageTitle = activeNav.label;
 
   return (
-    <div className="flex min-h-screen bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground lg:h-dvh lg:flex-row lg:gap-2 lg:overflow-hidden lg:bg-surface-secondary/50 lg:pt-2 lg:pl-2">
       {/* Desktop Sidebar */}
-      <aside className="hidden w-60 shrink-0 lg:block">
-        <div className="sticky top-0 flex h-screen flex-col border-r border-separator/60 bg-background">
-          <div className="flex h-16 items-center px-3">
-            {renderBookSwitcher?.()}
+      <aside
+        className={`hidden shrink-0 overflow-hidden transition-[width] duration-200 ease-out motion-reduce:transition-none lg:flex lg:flex-col lg:pb-2 ${
+          sidebarCollapsed ? "w-14" : "w-60"
+        }`}
+      >
+        <div className="flex h-full flex-col">
+          <div className="flex h-14 items-center px-2">
+            {renderBookSwitcher?.(undefined, sidebarCollapsed)}
           </div>
 
-          <ScrollShadow className="flex-1 px-3 py-2">
-            <SidebarNavList />
+          <ScrollShadow className="flex-1 px-2 py-2">
+            <SidebarNavList collapsed={sidebarCollapsed} />
           </ScrollShadow>
 
-          <div className="flex flex-col gap-2 p-4">
-            <Button
-              variant={isNewTxPage ? "secondary" : "primary"}
-              fullWidth
-              size="sm"
-              isDisabled={isNewTxPage}
-              onPress={openNewTransaction}
-            >
-              <Plus className="size-4" />
-              <span>Catat Transaksi</span>
-            </Button>
-            <Button
-              variant="ghost"
-              fullWidth
-              size="sm"
-              className="text-muted hover:text-danger"
-              onPress={() => navigate("/logout")}
-            >
-              <LogOut className="size-4" />
-              <span>Keluar</span>
-            </Button>
+          <div className="flex flex-col gap-2 px-2 pt-3">
+            <Tooltip delay={200} isDisabled={!sidebarCollapsed}>
+              <Button
+                variant="primary"
+                fullWidth
+                size="sm"
+                aria-label={sidebarCollapsed ? "Catat Transaksi" : undefined}
+                onPress={openNewTransactionDrawer}
+                className="h-9 justify-start gap-2.5 overflow-hidden whitespace-nowrap rounded-xl px-3"
+              >
+                <Plus className="size-4 shrink-0" />
+                <span
+                  aria-hidden={sidebarCollapsed}
+                  className={`whitespace-nowrap transition-opacity duration-150 ${
+                    sidebarCollapsed ? "opacity-0" : "opacity-100"
+                  }`}
+                >
+                  Catat Transaksi
+                </span>
+              </Button>
+              <Tooltip.Content placement="right">
+                Catat Transaksi
+              </Tooltip.Content>
+            </Tooltip>
+            <Tooltip delay={200} isDisabled={!sidebarCollapsed}>
+              <Button
+                variant="ghost"
+                fullWidth
+                size="sm"
+                aria-label={sidebarCollapsed ? "Keluar" : undefined}
+                className="h-9 justify-start gap-2.5 overflow-hidden whitespace-nowrap rounded-xl px-3 text-muted hover:text-danger"
+                onPress={() => navigate("/logout")}
+              >
+                <LogOut className="size-4 shrink-0" />
+                <span
+                  aria-hidden={sidebarCollapsed}
+                  className={`whitespace-nowrap transition-opacity duration-150 ${
+                    sidebarCollapsed ? "opacity-0" : "opacity-100"
+                  }`}
+                >
+                  Keluar
+                </span>
+              </Button>
+              <Tooltip.Content placement="right">Keluar</Tooltip.Content>
+            </Tooltip>
           </div>
         </div>
       </aside>
@@ -116,13 +147,12 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
             </Drawer.Body>
             <Drawer.Footer className="flex flex-col gap-2">
               <Button
-                variant={isNewTxPage ? "secondary" : "primary"}
+                variant="primary"
                 fullWidth
                 size="sm"
-                isDisabled={isNewTxPage}
                 onPress={() => {
                   setMobileMenuOpen(false);
-                  openNewTransaction();
+                  openNewTransactionDrawer();
                 }}
               >
                 <Plus className="size-4" />
@@ -146,11 +176,11 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
         </Drawer.Content>
       </Drawer.Backdrop>
 
-      {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      {/* Main Inset Panel */}
+      <div className="flex min-w-0 flex-1 flex-col lg:overflow-y-auto lg:rounded-tl-4xl lg:border-t lg:border-l lg:border-border/80 lg:bg-background lg:shadow-surface">
         <header className="sticky top-0 z-30 border-b border-separator/60 bg-background/85 backdrop-blur-md">
-          <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
-            <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-16 w-full items-center justify-between gap-3 px-4">
+            <div className="flex min-w-0 items-center gap-2">
               <Button
                 isIconOnly
                 variant="ghost"
@@ -161,6 +191,24 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
               >
                 <Menu className="size-4" />
               </Button>
+              <Tooltip delay={300}>
+                <Button
+                  isIconOnly
+                  variant="ghost"
+                  size="sm"
+                  className="hidden lg:inline-flex"
+                  aria-label={
+                    sidebarCollapsed ? "Perluas sidebar" : "Ciutkan sidebar"
+                  }
+                  aria-expanded={!sidebarCollapsed}
+                  onPress={toggleSidebar}
+                >
+                  <PanelLeft className="size-4" />
+                </Button>
+                <Tooltip.Content placement="bottom">
+                  {sidebarCollapsed ? "Perluas sidebar" : "Ciutkan sidebar"}
+                </Tooltip.Content>
+              </Tooltip>
               <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
                 {pageTitle}
               </h1>
@@ -220,17 +268,15 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
                 </Button>
               )}
 
-              {!isNewTxPage && (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  className="hidden sm:inline-flex lg:hidden"
-                  onPress={openNewTransaction}
-                >
-                  <Plus className="size-4" />
-                  <span>Catat</span>
-                </Button>
-              )}
+              <Button
+                variant="primary"
+                size="sm"
+                className="hidden sm:inline-flex lg:hidden"
+                onPress={openNewTransactionDrawer}
+              >
+                <Plus className="size-4" />
+                <span>Catat</span>
+              </Button>
 
               <Tooltip delay={300}>
                 <Tooltip.Trigger>
@@ -260,7 +306,7 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-6 pb-24 sm:px-6 lg:pb-10">
+        <main className="mx-auto w-full max-w-8xl flex-1 px-4 pt-6 pb-24 sm:px-6 lg:pb-10">
           {children}
         </main>
       </div>
@@ -292,12 +338,11 @@ export function AppShell({ children, renderBookSwitcher }: AppShellProps) {
         )}
 
         <Button
-          variant={isNewTxPage ? "secondary" : "primary"}
+          variant="primary"
           size="sm"
           className="h-9 rounded-full px-3.5 text-xs font-semibold shadow-sm"
           aria-label="Catat transaksi baru"
-          isDisabled={isNewTxPage}
-          onPress={openNewTransaction}
+          onPress={openNewTransactionDrawer}
         >
           <Plus className="size-4" />
           <span>Catat</span>
