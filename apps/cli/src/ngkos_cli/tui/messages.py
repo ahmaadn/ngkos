@@ -86,3 +86,13 @@ TRACK_NO_TX: Final = "Belum ada transaksi untuk track ini pada periode yang dipi
 TRACK_NO_TX_FILTER: Final = "Tidak ada transaksi yang cocok dengan filter."
 TRACK_NO_CATEGORIES: Final = "Belum ada kategori di dalam track ini."
 TRACK_HOURLY_NOTE: Final = "berdasarkan waktu catat"
+
+# Backup settings UI copy
+BACKUP_SECTION_TITLE: Final = "Cadangan Otomatis"
+BACKUP_STATUS_ENABLED: Final = "Aktif (setiap {hours} jam, simpan {keep})"
+BACKUP_STATUS_DISABLED: Final = "Nonaktif (NGKOS_AUTO_BACKUP=0)"
+BACKUP_LATEST_EMPTY: Final = "Belum ada"
+BACKUP_COUNTS_TEXT: Final = "{auto_count} otomatis · {manual_count} manual"
+BACKUP_NOW_BUTTON: Final = "Cadangkan sekarang"
+BACKUP_HINT: Final = "b cadangkan sekarang · r reset semua data · esc kembali · q keluar"
+NOTIFY_BACKUP_CREATED: Final = "Cadangan dibuat: {filename}"

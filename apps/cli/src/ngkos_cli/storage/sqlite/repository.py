@@ -63,6 +63,18 @@ class SqliteRepository:
         """Delete all records across all tables without re-seeding."""
         self._db.reset_all_data()
 
+    def backup_to(self, target_path: Path) -> Path:
+        """Write a WAL-safe backup copy of the database to ``target_path``."""
+        return self._db.backup_to(target_path)
+
+    def restore_from(self, source_path: Path) -> None:
+        """Validate and restore database contents from ``source_path``."""
+        self._db.restore_from(source_path)
+
+    def has_user_data(self) -> bool:
+        """Return whether the database contains any user-created records."""
+        return self._db.has_user_data()
+
     @contextmanager
     def connection(self, foreign_keys: bool = True) -> Iterator[sqlite3.Connection]:
         """Provide a transactional SQLite connection."""

@@ -3,6 +3,7 @@
 import click
 
 from ngkos_cli.cli.commands.accounts import account_app
+from ngkos_cli.cli.commands.backup import backup_app
 from ngkos_cli.cli.commands.bills import bill_app
 from ngkos_cli.cli.commands.budgets import budget_app
 from ngkos_cli.cli.commands.categories import category_app
@@ -24,3 +25,4 @@ def register_commands(root: click.Group) -> None:
     root.add_command(account_app)
     root.add_command(category_app)
     root.add_command(cmd_export)
+    root.add_command(backup_app)
