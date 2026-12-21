@@ -32,6 +32,7 @@ from ngkos_cli.tui.screens.summary import SummaryScreen
 from ngkos_cli.tui.screens.tracks.detail import TrackDetailScreen
 from ngkos_cli.tui.screens.tracks.forms import TrackFormScreen
 from ngkos_cli.tui.screens.tracks.list_screen import TracksScreen
+from ngkos_cli.tui.screens.transaction_detail import TransactionDetailScreen
 from ngkos_cli.tui.screens.transaction_form import TransactionFormScreen
 from ngkos_cli.tui.screens.transactions import TransactionsScreen
 from ngkos_cli.tui.widgets.track_card import TrackCard
@@ -303,6 +304,170 @@ class TuiIntegrationTests(unittest.IsolatedAsyncioTestCase):
                 # Underlying transactions remain intact
                 self.assertEqual(len(service.list_transactions()), 2)
                 self.assertEqual(service.get_total_balance(), -100_000)
+        finally:
+            service.close()
+
+    async def test_parent_child_detail_screen_and_search_flow(self) -> None:
+        repo = SqliteRepository(":memory:")
+        service = ServiceNgkos(repo, time=lambda: date(2026, 11, 26))
+        parent = service.record_transaction(
+            "expense",
+            100_000,
+            "Superindo",
+            "2026-11-26",
+            account="E-Wallet",
+            category="Kebutuhan Harian",
+        )
+        makan_cat = service.resolve_category("Makan & Minum", "expense")
+        app = NgkosApp(service)
+
+        try:
+            async with app.run_test(size=(120, 36)) as pilot:
+                # Open TransactionsScreen and press Enter on parent expense
+                await pilot.press("t")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionsScreen)
+                table = app.screen.query_one(DataTable)
+                self.assertEqual(table.row_count, 1)
+
+                table.focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionDetailScreen)
+
+                # Add first detail item (72rb Beras 5kg)
+                await pilot.press("a")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionFormScreen)
+                app.screen.query_one("#amount", Input).value = "72rb"
+                app.screen.query_one("#category").value = makan_cat.id  # type: ignore[attr-defined]
+                app.screen.query_one("#note", Input).value = "Beras 5kg"
+                app.screen.query_one("#note", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionDetailScreen)
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 1)
+                self.assertEqual(service.get_transaction(parent.id).unallocated_amount, 28_000)
+
+                # Use 'Isi sisa' ('s') to prefill remaining 28000
+                await pilot.press("s")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionFormScreen)
+                self.assertEqual(app.screen.query_one("#amount", Input).value, "28000")
+                app.screen.query_one("#note", Input).value = "Sabun & sampo"
+                app.screen.query_one("#note", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionDetailScreen)
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 2)
+                self.assertEqual(service.get_transaction(parent.id).unallocated_amount, 0)
+
+                # Over-allocate with another child -> Cancel first, then confirm raise parent
+                await pilot.press("a")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionFormScreen)
+                app.screen.query_one("#amount", Input).value = "10rb"
+                app.screen.query_one("#note", Input).value = "Kantong belanja"
+                app.screen.query_one("#note", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, ConfirmModal)
+                await pilot.press("escape")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionFormScreen)
+                self.assertEqual(service.get_transaction(parent.id).amount, 100_000)
+
+                # Re-submit and confirm raising parent
+                app.screen.query_one("#note", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, ConfirmModal)
+                await pilot.press("y")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionDetailScreen)
+                self.assertEqual(service.get_transaction(parent.id).amount, 110_000)
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 3)
+
+                # Return to TransactionsScreen and search inside child note
+                await pilot.press("escape")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionsScreen)
+                search_bar = app.screen.query_one("#search-bar", Input)
+                search_bar.value = "beras"
+                await pilot.pause()
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 1)
+
+                # Delete parent with children -> ConfirmModal -> cascades
+                await pilot.press("d")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, ConfirmModal)
+                await pilot.press("y")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionsScreen)
+                self.assertEqual(service.list_transactions(include_children=True), [])
+        finally:
+            service.close()
+
+    async def test_tui_search_transfer_destination_and_archived_parent_detail(self) -> None:
+        repo = SqliteRepository(":memory:")
+        service = ServiceNgkos(repo, time=lambda: date(2026, 11, 26))
+        service.record_transaction(
+            "transfer",
+            "50rb",
+            "Top up saldo",
+            "2026-11-20",
+            account="Tunai",
+            to_account="E-Wallet",
+        )
+        parent = service.record_transaction(
+            "expense",
+            "100rb",
+            "Belanja arsip",
+            "2026-11-21",
+            account="E-Wallet",
+            category="Kebutuhan Harian",
+        )
+        ewallet = service.resolve_account("E-Wallet", active_only=True)
+        harian = service.resolve_category("Kebutuhan Harian", "expense", active_only=True)
+        service.toggle_account(ewallet.id)
+        service.toggle_category(harian.id)
+        app = NgkosApp(service)
+
+        try:
+            async with app.run_test(size=(120, 36)) as pilot:
+                await pilot.press("t")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionsScreen)
+
+                # Search destination account name on transfer returns both transfer & expense
+                search_bar = app.screen.query_one("#search-bar", Input)
+                search_bar.value = "Top up"
+                await pilot.pause()
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 1)
+
+                search_bar.value = "E-Wallet"
+                await pilot.pause()
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 2)
+
+                # Open detail on parent with archived account & category, then add child safely
+                search_bar.value = "Belanja arsip"
+                await pilot.pause()
+                self.assertEqual(app.screen.query_one(DataTable).row_count, 1)
+                app.screen.query_one(DataTable).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionDetailScreen)
+
+                await pilot.press("a")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionFormScreen)
+                app.screen.query_one("#amount", Input).value = "25rb"
+                app.screen.query_one("#note", Input).value = "Item baru"
+                app.screen.query_one("#note", Input).focus()
+                await pilot.press("enter")
+                await pilot.pause()
+                self.assertIsInstance(app.screen, TransactionDetailScreen)
+                self.assertEqual(len(service.list_transaction_children(parent.id)), 1)
         finally:
             service.close()
 

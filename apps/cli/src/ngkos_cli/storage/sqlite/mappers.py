@@ -70,6 +70,30 @@ def row_to_category(row: sqlite3.Row) -> Category:
 
 def row_to_transaction(row: sqlite3.Row) -> Transaction:
     """Map a SQLite row to a `Transaction` model."""
+    keys = row.keys()
+    parent_id = (
+        None
+        if "parent_transaction_id" not in keys or row["parent_transaction_id"] is None
+        else int(row["parent_transaction_id"])
+    )
+    detail_count = (
+        0 if "detail_count" not in keys or row["detail_count"] is None else int(row["detail_count"])
+    )
+    allocated_amount = (
+        0
+        if "allocated_amount" not in keys or row["allocated_amount"] is None
+        else int(row["allocated_amount"])
+    )
+    matched_child_note = (
+        None
+        if "matched_child_note" not in keys or row["matched_child_note"] is None
+        else str(row["matched_child_note"])
+    )
+    is_remainder = (
+        False
+        if "is_remainder" not in keys or row["is_remainder"] is None
+        else bool(row["is_remainder"])
+    )
     return Transaction(
         id=int(row["id"]),
         type=row["type"],
@@ -90,6 +114,11 @@ def row_to_transaction(row: sqlite3.Row) -> Transaction:
         transaction_date=date.fromisoformat(row["transaction_date"]),
         created_at=str(row["created_at"]),
         updated_at=str(row["updated_at"]),
+        parent_transaction_id=parent_id,
+        detail_count=detail_count,
+        allocated_amount=allocated_amount,
+        matched_child_note=matched_child_note,
+        is_remainder=is_remainder,
     )
 
 

@@ -17,11 +17,43 @@ CONFIRM_BINDING_QUIT: Final = "Keluar"
 # Notifications
 NOTIFY_TX_SAVED: Final = "Tersimpan: {label} {amount}"
 NOTIFY_TX_UPDATED: Final = "Transaksi diperbarui."
+NOTIFY_TX_DELETED: Final = "Transaksi dihapus."
+NOTIFY_DETAIL_SAVED: Final = "Detail tersimpan: {label} {amount}"
+NOTIFY_DETAIL_UPDATED: Final = "Detail transaksi diperbarui."
+NOTIFY_DETAIL_DELETED: Final = "Detail transaksi dihapus."
 NOTIFY_BUDGET_EXCEEDED: Final = "Anggaran {category} terlampaui ({percent:.1f}%)"
 NOTIFY_BUDGET_WARNING: Final = "Anggaran {category} terpakai {percent:.1f}%"
 NOTIFY_TRACK_CREATED: Final = "Track '{name}' ditambahkan."
 NOTIFY_TRACK_UPDATED: Final = "Track '{name}' diperbarui."
 NOTIFY_TRACK_DELETED: Final = "Track '{name}' dihapus. Semua transaksi tetap aman."
+
+# Transaction detail (parent-child) UI copy
+TX_DETAIL_TITLE: Final = "Detail Transaksi"
+TX_DETAIL_EMPTY: Final = (
+    "Belum ada rincian detail untuk transaksi ini.\n"
+    "Tekan 'a' untuk menambah detail atau 's' untuk mengisi sisa."
+)
+TX_DETAIL_ADD_BUTTON: Final = "Tambah detail"
+TX_DETAIL_FILL_BUTTON: Final = "Isi sisa"
+TX_DETAIL_EDIT_BUTTON: Final = "Ubah detail"
+TX_DETAIL_DELETE_BUTTON: Final = "Hapus detail"
+TX_DETAIL_EDIT_PARENT_BUTTON: Final = "Ubah induk"
+TX_DETAIL_DELETE_PARENT_BUTTON: Final = "Hapus induk"
+TX_DETAIL_HINT: Final = (
+    "a tambah · s isi sisa · enter/e ubah detail · d hapus detail · "
+    "u ubah induk · x hapus induk · esc kembali"
+)
+TX_DETAIL_DELETE_CONFIRM: Final = "Hapus detail transaksi ini?\n\n{detail}"
+TX_PARENT_DELETE_WARNING: Final = "Transaksi ini memiliki {count} detail yang akan ikut terhapus."
+TX_RAISE_PARENT_CONFIRM: Final = (
+    "{message}\n\nNaikkan nominal transaksi induk #{parent_id} ke {new_amount}?"
+)
+TX_RAISE_PARENT_LABEL: Final = "Naikkan (y)"
+TX_PARENT_CONTEXT_BANNER: Final = "Induk: #{id} {note} · Total {total} · Sisa {remaining}"
+TX_PARENT_LOCKED_HINT: Final = "Mengikuti transaksi induk"
+TX_LIST_HINT: Final = (
+    "enter detail · a/i/f catat · e/d ubah/hapus · / cari · b/n/t bulan · esc kembali · q keluar"
+)
 
 # Track transaksi UI copy
 TRACK_TITLE: Final = "Track Transaksi"

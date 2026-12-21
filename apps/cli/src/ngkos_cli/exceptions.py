@@ -12,6 +12,7 @@ __all__ = (
     "DuplicateRecordError",
     "InvalidInputError",
     "NgkosError",
+    "ParentAmountExceededError",
     "PlanGroupNotFoundError",
     "PlanLinkNotFoundError",
     "PlanNotFoundError",
@@ -27,6 +28,28 @@ class NgkosError(Exception):
 
 class InvalidInputError(NgkosError):
     """Raised when user input cannot be parsed or violates business rules."""
+
+
+class ParentAmountExceededError(NgkosError):
+    """Raised when adding or updating a child pushes total details above the parent amount."""
+
+    def __init__(
+        self,
+        parent_id: int,
+        parent_amount: int,
+        new_allocated_amount: int,
+    ) -> None:
+        self.parent_id = parent_id
+        self.parent_amount = parent_amount
+        self.new_allocated_amount = new_allocated_amount
+        self.excess_amount = new_allocated_amount - parent_amount
+        formatted_new = f"Rp {new_allocated_amount:,}".replace(",", ".")
+        formatted_parent = f"Rp {parent_amount:,}".replace(",", ".")
+        formatted_excess = f"Rp {self.excess_amount:,}".replace(",", ".")
+        super().__init__(
+            f"Total detail ({formatted_new}) melebihi nominal induk #{parent_id} "
+            f"({formatted_parent}) sebesar {formatted_excess}."
+        )
 
 
 class RecordNotFoundError(NgkosError):

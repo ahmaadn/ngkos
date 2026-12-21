@@ -359,6 +359,171 @@ MIGRATIONS: Final[dict[int, MigrationStep]] = {
         WHERE id = OLD.id;
     END;
     """,
+    4: """
+    ALTER TABLE transactions
+        ADD COLUMN parent_transaction_id INTEGER
+        REFERENCES transactions(id) ON DELETE CASCADE;
+
+    CREATE INDEX IF NOT EXISTS idx_transactions_parent
+        ON transactions(parent_transaction_id);
+
+    CREATE TRIGGER IF NOT EXISTS trg_transactions_validate_parent_insert
+    BEFORE INSERT ON transactions
+    FOR EACH ROW
+    WHEN NEW.parent_transaction_id IS NOT NULL
+    BEGIN
+        SELECT RAISE(ABORT, 'Only expense transactions can be detail rows')
+        WHERE NEW.type != 'expense';
+
+        SELECT RAISE(ABORT, 'Detail transactions cannot reference recurring bills')
+        WHERE NEW.recurring_bill_id IS NOT NULL;
+
+        SELECT RAISE(ABORT, 'Parent transaction must be a top-level expense')
+        WHERE NOT EXISTS (
+            SELECT 1 FROM transactions p
+            WHERE p.id = NEW.parent_transaction_id
+              AND p.parent_transaction_id IS NULL
+              AND p.type = 'expense'
+        );
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_transactions_validate_parent_update
+    BEFORE UPDATE OF parent_transaction_id, type, recurring_bill_id ON transactions
+    FOR EACH ROW
+    BEGIN
+        SELECT RAISE(ABORT, 'Transaction cannot be its own parent')
+        WHERE NEW.parent_transaction_id = NEW.id;
+
+        SELECT RAISE(ABORT, 'Detail transactions must be expense without recurring bill')
+        WHERE NEW.parent_transaction_id IS NOT NULL
+          AND (NEW.type != 'expense' OR NEW.recurring_bill_id IS NOT NULL);
+
+        SELECT RAISE(ABORT, 'Parent transaction must be a top-level expense')
+        WHERE NEW.parent_transaction_id IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1 FROM transactions p
+              WHERE p.id = NEW.parent_transaction_id
+                AND p.parent_transaction_id IS NULL
+                AND p.type = 'expense'
+          );
+
+        SELECT RAISE(ABORT, 'Transaction with detail rows cannot become a child or non-expense')
+        WHERE (NEW.parent_transaction_id IS NOT NULL OR NEW.type != 'expense')
+          AND EXISTS (
+              SELECT 1 FROM transactions c WHERE c.parent_transaction_id = NEW.id
+          );
+    END;
+
+    DROP VIEW IF EXISTS v_account_balances;
+    CREATE VIEW v_account_balances AS
+    SELECT
+        a.id,
+        a.name,
+        a.type,
+        a.initial_balance,
+        a.initial_balance + COALESCE(SUM(
+            CASE
+                WHEN t.type = 'income' AND t.account_id = a.id THEN t.amount
+                WHEN t.type = 'expense' AND t.account_id = a.id THEN -t.amount
+                WHEN t.type = 'transfer' AND t.account_id = a.id THEN -t.amount
+                WHEN t.type = 'transfer' AND t.to_account_id = a.id THEN t.amount
+                ELSE 0
+            END
+        ), 0) AS current_balance
+    FROM accounts a
+    LEFT JOIN transactions t
+        ON t.parent_transaction_id IS NULL
+        AND (a.id = t.account_id OR a.id = t.to_account_id)
+    WHERE a.is_active = 1
+    GROUP BY a.id, a.name, a.type, a.initial_balance;
+
+    DROP VIEW IF EXISTS v_monthly_summary;
+    CREATE VIEW v_monthly_summary AS
+    SELECT
+        strftime('%Y-%m', transaction_date) AS month,
+        COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS total_income,
+        COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS total_expense,
+        COALESCE(SUM(
+            CASE
+                WHEN type = 'income' THEN amount
+                WHEN type = 'expense' THEN -amount
+                ELSE 0
+            END
+        ), 0) AS net_cashflow
+    FROM transactions
+    WHERE parent_transaction_id IS NULL
+    GROUP BY strftime('%Y-%m', transaction_date)
+    ORDER BY month DESC;
+
+    DROP VIEW IF EXISTS v_effective_transactions;
+    CREATE VIEW v_effective_transactions AS
+    SELECT
+        t.id,
+        t.parent_transaction_id,
+        t.type,
+        t.amount - COALESCE(child_sum.allocated_amount, 0) AS amount,
+        t.account_id,
+        t.to_account_id,
+        t.category_id,
+        t.recurring_bill_id,
+        t.note,
+        t.transaction_date,
+        t.created_at,
+        t.updated_at,
+        COALESCE(child_sum.child_count, 0) AS detail_count,
+        COALESCE(child_sum.allocated_amount, 0) AS allocated_amount,
+        CASE WHEN COALESCE(child_sum.child_count, 0) > 0 THEN 1 ELSE 0 END AS is_remainder
+    FROM transactions t
+    LEFT JOIN (
+        SELECT
+            parent_transaction_id,
+            COUNT(*) AS child_count,
+            SUM(amount) AS allocated_amount
+        FROM transactions
+        WHERE parent_transaction_id IS NOT NULL
+        GROUP BY parent_transaction_id
+    ) child_sum ON child_sum.parent_transaction_id = t.id
+    WHERE t.parent_transaction_id IS NULL
+      AND t.amount - COALESCE(child_sum.allocated_amount, 0) > 0
+    UNION ALL
+    SELECT
+        c.id,
+        c.parent_transaction_id,
+        c.type,
+        c.amount,
+        c.account_id,
+        c.to_account_id,
+        c.category_id,
+        c.recurring_bill_id,
+        c.note,
+        c.transaction_date,
+        c.created_at,
+        c.updated_at,
+        0 AS detail_count,
+        0 AS allocated_amount,
+        0 AS is_remainder
+    FROM transactions c
+    WHERE c.parent_transaction_id IS NOT NULL;
+
+    DROP VIEW IF EXISTS v_budget_status;
+    CREATE VIEW v_budget_status AS
+    SELECT
+        b.id AS budget_id,
+        b.month,
+        c.id AS category_id,
+        c.name AS category_name,
+        b.limit_amount,
+        COALESCE(SUM(t.amount), 0) AS spent_amount,
+        b.limit_amount - COALESCE(SUM(t.amount), 0) AS remaining_amount,
+        ROUND((COALESCE(SUM(t.amount), 0) * 100.0) / b.limit_amount, 1) AS usage_percent
+    FROM budgets b
+    JOIN categories c ON c.id = b.category_id
+    LEFT JOIN v_effective_transactions t
+        ON t.category_id = b.category_id
+        AND t.type = 'expense'
+        AND strftime('%Y-%m', t.transaction_date) = b.month
+    GROUP BY b.id, b.month, c.id, c.name, b.limit_amount;
+    """,
 }
 
 

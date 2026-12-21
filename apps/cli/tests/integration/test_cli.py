@@ -354,3 +354,182 @@ def test_cli_reset_data_confirmation_and_force(cli_runner: CliRunner, db_path: P
     assert json.loads(res_acc_after.stdout)["data"] == []
     res_cat_after = cli_runner.invoke(app, [*db_args, "--json", "kategori", "list", "--all"])
     assert json.loads(res_cat_after.stdout)["data"] == []
+
+
+def test_cli_parent_child_lifecycle(cli_runner: CliRunner, db_path: Path, tmp_path: Path) -> None:
+    db_args = ["--db", str(db_path)]
+
+    res_parent = cli_runner.invoke(
+        app,
+        [
+            *db_args,
+            "--json",
+            "out",
+            "100rb",
+            "Superindo",
+            "-d",
+            "2026-11-10",
+            "-c",
+            "Kebutuhan Harian",
+            "-a",
+            "E-Wallet",
+        ],
+    )
+    assert res_parent.exit_code == 0, res_parent.output
+    parent_id = json.loads(res_parent.stdout)["data"]["transaction"]["id"]
+
+    # Add normal child (account & date inherited automatically)
+    res_child1 = cli_runner.invoke(
+        app,
+        [
+            *db_args,
+            "--json",
+            "out",
+            "72rb",
+            "Beras 5kg",
+            "-c",
+            "Makan & Minum",
+            "--parent",
+            str(parent_id),
+        ],
+    )
+    assert res_child1.exit_code == 0, res_child1.output
+    child1 = json.loads(res_child1.stdout)["data"]["transaction"]
+    assert child1["parent_transaction_id"] == parent_id
+    assert child1["account"] == "E-Wallet"
+    assert child1["transaction_date"] == "2026-11-10"
+
+    # Over-allocate in --json mode without --raise-parent fails cleanly
+    res_over_json = cli_runner.invoke(
+        app,
+        [
+            *db_args,
+            "--json",
+            "out",
+            "40rb",
+            "Minyak goreng",
+            "-c",
+            "Kebutuhan Harian",
+            "--parent",
+            str(parent_id),
+        ],
+    )
+    assert res_over_json.exit_code != 0
+    assert "--raise-parent" in res_over_json.output
+
+    # Over-allocate interactively declined
+    res_over_no = cli_runner.invoke(
+        app,
+        [
+            *db_args,
+            "out",
+            "40rb",
+            "Minyak goreng",
+            "-c",
+            "Kebutuhan Harian",
+            "--parent",
+            str(parent_id),
+        ],
+        input="n\n",
+    )
+    assert res_over_no.exit_code == 0, res_over_no.output
+    assert "Dibatalkan." in res_over_no.output
+
+    # Over-allocate with --raise-parent raises parent to 112rb
+    res_over_ok = cli_runner.invoke(
+        app,
+        [
+            *db_args,
+            "--json",
+            "out",
+            "40rb",
+            "Minyak goreng",
+            "-c",
+            "Kebutuhan Harian",
+            "--parent",
+            str(parent_id),
+            "--raise-parent",
+        ],
+    )
+    assert res_over_ok.exit_code == 0, res_over_ok.output
+
+    # ngkos detail <id> JSON & table
+    res_detail_json = cli_runner.invoke(app, [*db_args, "--json", "detail", str(parent_id)])
+    assert res_detail_json.exit_code == 0, res_detail_json.output
+    detail_payload = json.loads(res_detail_json.stdout)["data"]
+    assert detail_payload["parent"]["amount"] == 112_000
+    assert detail_payload["allocated_amount"] == 112_000
+    assert detail_payload["unallocated_amount"] == 0
+    assert len(detail_payload["children"]) == 2
+
+    res_detail_table = cli_runner.invoke(app, [*db_args, "detail", str(parent_id)])
+    assert res_detail_table.exit_code == 0, res_detail_table.output
+    assert "Beras 5kg" in res_detail_table.output
+
+    # ngkos log (parent-only), --all, --parent, and search in child
+    res_log_parent = cli_runner.invoke(app, [*db_args, "--json", "log"])
+    assert len(json.loads(res_log_parent.stdout)["data"]) == 1
+
+    res_log_all = cli_runner.invoke(app, [*db_args, "--json", "log", "--all"])
+    assert len(json.loads(res_log_all.stdout)["data"]) == 3
+
+    res_log_children = cli_runner.invoke(
+        app, [*db_args, "--json", "log", "--parent", str(parent_id)]
+    )
+    assert len(json.loads(res_log_children.stdout)["data"]) == 2
+
+    # Invalid --parent values on log and mismatched -a/-d on out fail fast
+    res_log_missing_parent = cli_runner.invoke(app, [*db_args, "log", "--parent", "99999"])
+    assert res_log_missing_parent.exit_code != 0
+    res_log_child_parent = cli_runner.invoke(app, [*db_args, "log", "--parent", str(child1["id"])])
+    assert res_log_child_parent.exit_code != 0
+    res_out_bad_acc = cli_runner.invoke(
+        app,
+        [*db_args, "out", "--parent", str(parent_id), "-a", "Tunai"],
+        input="",
+    )
+    assert res_out_bad_acc.exit_code != 0
+    assert "Akun detail harus mengikuti transaksi induk" in res_out_bad_acc.output
+    res_out_bad_date = cli_runner.invoke(
+        app,
+        [*db_args, "out", "--parent", str(parent_id), "-d", "2026-11-12"],
+        input="",
+    )
+    assert res_out_bad_date.exit_code != 0
+    assert "Tanggal detail harus mengikuti transaksi induk" in res_out_bad_date.output
+
+    # Interactive edit over-allocation: cancel with 'n', confirm with 'y'
+    res_edit_no = cli_runner.invoke(
+        app,
+        [*db_args, "edit", str(child1["id"]), "--amount", "90rb"],
+        input="n\n",
+    )
+    assert res_edit_no.exit_code == 0, res_edit_no.output
+    assert "Dibatalkan." in res_edit_no.output
+    res_edit_yes = cli_runner.invoke(
+        app,
+        [*db_args, "edit", str(child1["id"]), "--amount", "90rb"],
+        input="y\n",
+    )
+    assert res_edit_yes.exit_code == 0, res_edit_yes.output
+    res_detail_raised = cli_runner.invoke(app, [*db_args, "--json", "detail", str(parent_id)])
+    assert json.loads(res_detail_raised.stdout)["data"]["parent"]["amount"] == 130_000
+
+    res_log_search = cli_runner.invoke(app, [*db_args, "log", "--cari", "beras"])
+    assert res_log_search.exit_code == 0, res_log_search.output
+    assert "Superindo" in res_log_search.output
+    assert "↳" in res_log_search.output
+    assert "Beras 5kg" in res_log_search.output
+
+    # Export JSON includes both parent and children
+    out_json = tmp_path / "all.json"
+    res_exp = cli_runner.invoke(app, [*db_args, "export", "-o", str(out_json), "-f", "json"])
+    assert res_exp.exit_code == 0, res_exp.output
+    exported = json.loads(out_json.read_text(encoding="utf-8"))
+    assert len(exported) == 3
+
+    # Removing parent cascades to children
+    res_rm = cli_runner.invoke(app, [*db_args, "rm", str(parent_id), "--force"])
+    assert res_rm.exit_code == 0, res_rm.output
+    res_log_empty = cli_runner.invoke(app, [*db_args, "--json", "log", "--all"])
+    assert json.loads(res_log_empty.stdout)["data"] == []

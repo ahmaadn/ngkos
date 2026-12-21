@@ -45,7 +45,7 @@ TRACK_MAX_CARD_CATEGORIES: Final = 6
 # Database & storage
 ENV_DB_PATH: Final = "NGKOS_DB"
 DEFAULT_DB_NAME: Final = "ngkos.db"
-DB_SCHEMA_VERSION: Final = 3
+DB_SCHEMA_VERSION: Final = 4
 DB_LOCAL: Final = False
 
 _IS_COMPILED: Final[bool] = "__compiled__" in globals()
@@ -97,6 +97,7 @@ CMD_OUT: Final = "out"
 CMD_IN: Final = "in"
 CMD_TF: Final = "tf"
 CMD_LOG: Final = "log"
+CMD_DETAIL: Final = "detail"
 CMD_EDIT: Final = "edit"
 CMD_RM: Final = "rm"
 CMD_BALANCE: Final = "saldo"

@@ -246,3 +246,42 @@ def test_rolling_7d_and_30d_periods_compute_daily_buckets(service: ServiceNgkos)
     detail_30d = service.get_track_detail(track.id, period="30d")
     assert detail_30d.summary.headline_amount == 60_000
     assert len(detail_30d.time_series) == 30
+
+
+def test_track_uses_effective_transactions_for_parent_child(service: ServiceNgkos) -> None:
+    parent = service.record_transaction(
+        "expense", 100_000, "Superindo", "2026-11-10", category="Kebutuhan Harian"
+    )
+    service.record_transaction(
+        "expense", 72_000, "Beras 5kg", parent_transaction_id=parent.id, category="Makan & Minum"
+    )
+    service.record_transaction(
+        "expense",
+        15_000,
+        "Sabun",
+        parent_transaction_id=parent.id,
+        category="Kebutuhan Harian",
+    )
+
+    makan_track = service.create_track("Track Makan", categories=["Makan & Minum"])
+    harian_track = service.create_track("Track Harian", categories=["Kebutuhan Harian"])
+    all_track = service.create_track(
+        "Track Gabungan", categories=["Makan & Minum", "Kebutuhan Harian"]
+    )
+
+    makan_detail = service.get_track_detail(
+        makan_track.id, period="month", reference_month="2026-11"
+    )
+    assert makan_detail.summary.headline_amount == 72_000
+    assert len(makan_detail.transactions) == 1
+    assert makan_detail.transactions[0].note == "Beras 5kg"
+
+    harian_detail = service.get_track_detail(
+        harian_track.id, period="month", reference_month="2026-11"
+    )
+    assert harian_detail.summary.headline_amount == 28_000
+    assert len(harian_detail.transactions) == 2
+    assert any(tx.is_remainder and tx.amount == 13_000 for tx in harian_detail.transactions)
+
+    all_detail = service.get_track_detail(all_track.id, period="month", reference_month="2026-11")
+    assert all_detail.summary.headline_amount == 100_000
